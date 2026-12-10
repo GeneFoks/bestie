@@ -5,7 +5,8 @@
 // SERVER-ONLY (service role, bot token via lib/tower.ts). Never import from a
 // client component. Imports lib/tower.ts, lib/tower-teams.ts and
 // lib/tower-app-shared.ts; only routes import this file
-// (app/api/tower/app/jobs, app/api/tower/admin, app/api/tower/sweep).
+// (app/api/tower/app/jobs, app/api/tower/public/jobs, app/api/tower/admin,
+// app/api/tower/sweep).
 //
 // Listings (tg_listings, lib/migration_tower_jobs.sql): vacancies (hiring) and
 // «ищу работу» (seeking). Everyone with valid initData sees open listings with
@@ -31,6 +32,9 @@
 // messages / ban). The paid Admin badge («Реклама», only can_manage_chat) is
 // NOT a moderator.
 //
+// Open listings are also shown on the open «Вышки США» site (publicJobs): no
+// sign-in, so never a phone, a description or the author's name — see there.
+//
 // No table yet → the board and «Мои объявления» answer ready:false, every
 // other call code 'soon'; nothing else in the app is affected.
 // ============================================================================
@@ -53,10 +57,11 @@ const BOARD_MAX = 2000
 const BOARD_TTL_MS = 20 * 1000
 const ROLE_TTL_MS = 60 * 1000
 const GROUP_DESC_MAX = 300
+const PUBLIC_MAX = 50 // per kind, on the open site
 const GROUP_BUTTON = 'Открыть вакансию'
 
 const CARD_COLS = 'id, author_telegram_id, kind, title, company, states, city, skills, pay, per_diem, duration, ' +
-  'description, contact_username, boosted, boosted_at, created_at, bumped_at, expires_at'
+  'description, contact_username, contact_phone, boosted, boosted_at, created_at, bumped_at, expires_at'
 const FULL_COLS = 'id, chat_id, author_telegram_id, kind, title, company, states, city, skills, pay, per_diem, ' +
   'duration, description, contact_username, contact_phone, status, boosted, boosted_at, created_at, updated_at, bumped_at, ' +
   'expires_at, group_chat_id, group_message_id'
@@ -313,6 +318,10 @@ async function buildBoard() {
       createdAt: r.created_at,
       bumpedAt: r.bumped_at,
       author,
+      // Only for publicJobs — cardOut does not pass them on.
+      _duration: r.duration || null,
+      _username: r.contact_username || null,
+      _hasPhone: !!r.contact_phone,
       _boosted: r.boosted ? Date.parse(r.boosted_at || r.created_at) || 0 : 0,
       _bumped: Math.max(Date.parse(r.bumped_at) || 0, r.boosted ? Date.parse(r.boosted_at) || 0 : 0),
       _exp: Date.parse(r.expires_at) || 0,
@@ -355,8 +364,13 @@ function cardOut(l) {
   }
 }
 
+// Vacancies boosted less than 7 days ago first, then newest bump first.
+function boardOrder(now) {
+  const top = (l) => (l.boosted && now - l._boosted < L.BOOST_DAYS * DAY ? 1 : 0)
+  return (a, b) => top(b) - top(a) || b._bumped - a._bumped || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+}
+
 // GET ?kind=hiring|seeking &state &skill &q &offset
-// Order: vacancies boosted less than 7 days ago first, then newest bump first.
 // A listing without states means «любой штат» → it matches every state filter.
 export async function appJobs(user, params) {
   return guarded('board', async () => {
@@ -369,13 +383,12 @@ export async function appJobs(user, params) {
     const off = Number(get('offset') || 0)
     const offset = Number.isInteger(off) ? Math.max(0, Math.min(MAX_OFFSET, off)) : 0
     const now = Date.now()
-    const top = (l) => (l.boosted && now - l._boosted < L.BOOST_DAYS * DAY ? 1 : 0)
     const list = (await board()).filter((l) =>
       l.kind === kind && l._exp > now &&
       (!state || !l.states.length || l.states.includes(state)) &&
       (!skill || l.skills.includes(skill)) &&
       words.every((w) => l._q.includes(w)))
-    list.sort((a, b) => top(b) - top(a) || b._bumped - a._bumped || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    list.sort(boardOrder(now))
     return {
       ok: true,
       ready: true,
@@ -384,6 +397,35 @@ export async function appJobs(user, params) {
       more: offset + PAGE_SIZE < list.length,
     }
   }, () => ({ ok: true, ready: false, listings: [], total: 0, more: false }))
+}
+
+// ── The open site («Вышки США») ─────────────────────────────────────────────
+// No sign-in: anyone on the internet reads this. Only what the form promises
+// («на сайте видно…»): title, pay, place, term and the Telegram contact. Never
+// the phone (only that there is one), the description or the author's name.
+// A phone typed into a visible field is cut out too.
+const PHONE_LIKE_RE = /\+?\(?\d(?:[\s().‐-―-]*\d){9,14}/g
+const noPhone = (s) => (s ? String(s).replace(PHONE_LIKE_RE, '[телефон в приложении]') : null)
+
+export async function publicJobs() {
+  return guarded('public', async () => {
+    const now = Date.now()
+    const live = (await board()).filter((l) => l._exp > now).sort(boardOrder(now))
+    const out = (kind) => Promise.all(live.filter((l) => l.kind === kind).slice(0, PUBLIC_MAX).map(async (l) => ({
+      id: l.id,
+      title: noPhone(l.title),
+      pay: noPhone(l.pay),
+      perDiem: noPhone(l.perDiem),
+      states: l.states.map((c) => STATE_NAME[c] || c),
+      city: noPhone(l.city),
+      duration: noPhone(l._duration),
+      telegram: l._username ? `https://t.me/${l._username}` : null,
+      hasPhone: l._hasPhone,
+      appUrl: await appLink('job_' + l.id),
+    })))
+    const [hiring, seeking] = await Promise.all([out('hiring'), out('seeking')])
+    return { ok: true, ready: true, hiring, seeking }
+  }, () => ({ ok: true, ready: false, hiring: [], seeking: [] }))
 }
 
 // ── One listing ─────────────────────────────────────────────────────────────
