@@ -5,10 +5,11 @@
 // The bot is a group admin, so it sees every message. looksLikeAd() is a cheap
 // text check run on each one; only a hit costs a getChatMember call. Allowed:
 // group admins/creator (paid Admin = promoted with the «Реклама» title), an
-// active Admin subscription, anonymous admins, the linked channel. Everyone
-// else: the message is deleted, the author gets their text back in the bot DM
-// with an «Оформить Admin» button (or, if the bot can't write to them, a short
-// group reply that goes away after a minute). Job SEEKERS («ищу работу») are
+// active Admin subscription, anonymous admins, the linked channel, the bot's
+// own posts (the «Работа» board). Everyone else: the message is deleted, the
+// author gets their text back in the bot DM with an «Оформить Admin» button
+// (or, if the bot can't write to them, a short group reply that goes away
+// after a minute). Job SEEKERS («ищу работу») are
 // never touched — only employer posts, sales/promo with contacts, and invites
 // to other groups.
 //
@@ -16,7 +17,7 @@
 // and the last removed messages (tg_bot_settings 'ads_removed', 50 kept).
 // ============================================================================
 import {
-  tg, dm, esc, resolveChatId, memberStatus, loadRow, isActiveStatus, payUrl, botUsername,
+  tg, dm, esc, resolveChatId, memberStatus, loadRow, isActiveStatus, payUrl, botUsername, getBot,
   getSetting, setSetting, rememberEphemeral, PLANS, GROUP_NAME, ADMIN_TITLE,
 } from '@/lib/tower'
 
@@ -131,6 +132,11 @@ export async function handleAdMessage(msg, reason = 'реклама') {
   const sc = msg.sender_chat
   // Anonymous admin (posts as the group) and the linked channel's auto-forwards are the owner's.
   if (sc && (Number(sc.id) === Number(chatId) || msg.is_automatic_forward)) return { action: 'allowed' }
+  // The bot's own posts (vacancies from the «Работа» board, lib/tower-jobs.ts) —
+  // also when someone forwards one or sends it via the bot.
+  const me = await getBot()
+  const fwd = msg.forward_origin?.sender_user || msg.forward_from || null
+  if (me && (msg.from?.id === me.id || fwd?.id === me.id || msg.via_bot?.id === me.id)) return { action: 'allowed' }
   const from = sc ? null : msg.from
   if (from && (await allowedToAdvertise(chatId, from.id))) return { action: 'allowed' }
 

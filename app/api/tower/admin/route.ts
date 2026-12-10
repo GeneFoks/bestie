@@ -11,6 +11,7 @@ import {
 } from '@/lib/tower'
 import { adminCommunity, adminReviews, setReviewHidden } from '@/lib/tower-teams'
 import { adsFilterEnabled, setAdsFilter, adsRemovedLog } from '@/lib/tower-ads'
+import { adminListings, setListingHidden } from '@/lib/tower-jobs'
 
 // Admin status + one-click setup for @TowerCrewBot («Вышки в США»).
 // Auth: Authorization: Bearer <Supabase access token> of a users.is_admin = true account.
@@ -172,7 +173,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // Mini App (/tower/app): migration, the «Рейтинг» menu button in the bot
+    // Mini App (/tower/app): migration, the «Приложение» menu button in the bot
     // DM, where the group buttons lead, the pinned app message.
     const miniApp: any = {
       url: `${SITE}${APP_PATH}`,
@@ -260,6 +261,13 @@ export async function GET(req: NextRequest) {
       out.community = { error: e?.message || 'error' }
     }
 
+    // Job board «Работа» (lib/migration_tower_jobs.sql). No table → { ready:false }.
+    try {
+      out.jobs = await adminListings()
+    } catch (e) {
+      out.jobs = { error: e?.message || 'error' }
+    }
+
     return NextResponse.json(out)
   } catch (e) {
     console.error('[tower/admin] GET error:', e?.message || e)
@@ -284,12 +292,12 @@ export async function POST(req: NextRequest) {
         drop_pending_updates: false,
       })
       const setMyCommands = await tg('setMyCommands', { commands: TOWER_COMMANDS })
-      // Inside the group the «/» menu shows only /app, /review and /profile.
+      // Inside the group the «/» menu shows only /app, /jobs, /review and /profile.
       const setGroupCommands = await tg('setMyCommands', {
         commands: TOWER_GROUP_COMMANDS,
         scope: { type: 'all_group_chats' },
       })
-      // The «Рейтинг» button in the bot DM opens the Mini App (default for all private chats).
+      // The «Приложение» button in the bot DM opens the Mini App (default for all private chats).
       const setMenuButton = await tg('setChatMenuButton', { menu_button: TOWER_MENU_BUTTON })
       console.log('[tower/admin] setup: webhook', setWebhook.ok, 'commands', setMyCommands.ok,
         'group commands', setGroupCommands.ok, 'menu button', setMenuButton.ok)
@@ -329,6 +337,14 @@ export async function POST(req: NextRequest) {
       if (!r.ok) return NextResponse.json({ ok: false, error: r.error }, { status: r.status || 400 })
       console.log('[tower/admin] review_hide', r.id, r.hidden_at ? 'hidden' : 'shown', 'group message:', r.group_message || '—')
       return NextResponse.json({ ok: true, id: r.id, hidden_at: r.hidden_at, group_message: r.group_message || null })
+    }
+
+    // «Скрыть» / «Показать» a listing on the «Работа» board.
+    if (action === 'listing_hide') {
+      const r = await setListingHidden(body?.id, !!body?.hidden)
+      if (!r.ok) return NextResponse.json({ ok: false, error: r.error }, { status: r.status || 400 })
+      console.log('[tower/admin] listing_hide', r.id, r.listingStatus, 'group message:', r.group_message || '—')
+      return NextResponse.json({ ok: true, id: r.id, status: r.listingStatus, group_message: r.group_message || null })
     }
 
     if (action === 'stripe') {

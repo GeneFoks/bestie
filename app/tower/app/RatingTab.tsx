@@ -1,8 +1,8 @@
 // @ts-nocheck
 'use client'
 
-// «Рейтинг»: everyone in the group directory (minus people who hid
-// themselves) — search, one skill filter, US state, sort.
+// «Люди» (was «Рейтинг»): everyone in the group directory (minus people who
+// hid themselves) — search, one skill filter, US state, sort.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Search, X, MapPin, ChevronDown, Users } from 'lucide-react'
 import { SKILLS } from '@/lib/tower-app-shared'
@@ -93,9 +93,9 @@ export default function RatingTab({ visible }) {
 
   return (
     <div className={s.page}>
-      <div className={s.tabTitle}>Рейтинг</div>
+      <div className={s.tabTitle}>Люди</div>
       <div className={s.tabSub}>
-        Монтажники группы «Вышки в США»{total != null && !filtered ? ` · ${total}` : ''}
+        Рейтинг монтажников группы «Вышки в США»{total != null && !filtered ? ` · ${total}` : ''}
       </div>
 
       <div className={s.searchBox}>

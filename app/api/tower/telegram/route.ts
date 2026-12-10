@@ -289,7 +289,7 @@ async function handleUpdate(req: NextRequest) {
         return ok()
       } else if ((type === 'supergroup' || type === 'group') && msg.from && !msg.from.is_bot && !msg.sender_chat) {
         // The bot is an admin → it gets EVERY group message. Fast path: only our
-        // commands (/review /profile /app … optionally @<this bot>) do any work;
+        // commands (/review /profile /app /jobs … optionally @<this bot>) do any work;
         // everything else returns here with no DB call.
         const gc = parseGroupCommand(msg.text)
         if (gc && (!gc.bot || gc.bot.toLowerCase() === String(await botUsername()).toLowerCase()) &&
@@ -300,6 +300,9 @@ async function handleUpdate(req: NextRequest) {
       // Vacancies / ads without the Admin plan (lib/tower-ads.ts). A cheap text
       // check first; only a hit touches Telegram or the DB. Posts «as a channel»
       // come from a service bot account with sender_chat set — checked too.
+      // The bot's own vacancy posts (the «Работа» board, lib/tower-jobs.ts) never
+      // get here: Telegram doesn't send a bot its own messages, bot senders are
+      // skipped below, and handleAdMessage allows them (forwards too).
       if (!kind && (type === 'supergroup' || type === 'group') && !(msg.from?.is_bot && !msg.sender_chat)) {
         const v = looksLikeAd(msg.text || msg.caption)
         if (v.ad && await isTowerChat(msg.chat)) { kind = 'ad'; adReason = v.reason }

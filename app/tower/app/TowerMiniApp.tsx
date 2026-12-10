@@ -8,14 +8,15 @@
 // a header; the server verifies it with the bot token. No initData (a normal
 // browser) → «Откройте через @TowerCrewBot».
 //
-// Navigation: three tabs (kept mounted, so filters and scroll survive) and a
-// stack of inner screens on top. One Telegram BackButton handler: it closes an
-// open sheet first, then asks the top screen (the wizard steps back), then pops.
-// Start params (startapp / ?go=): home · teams · me · person_<id> · review_<id>
-// · team_<uuid>.
+// Navigation: four tabs — «Работа» (default), «Люди», «Команды», «Я» — kept
+// mounted, so filters and scroll survive, and a stack of inner screens on top.
+// One Telegram BackButton handler: it closes an open sheet first, then asks the
+// top screen (the wizard steps back), then pops.
+// Start params (startapp / ?go=): home · jobs · jobs_seek · job_<uuid> · teams ·
+// me · person_<id> · review_<id> · team_<uuid>.
 import Script from 'next/script'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Trophy, Users, BadgeCheck, AlertCircle, RefreshCw, CheckCircle2 } from 'lucide-react'
+import { Briefcase, Trophy, Users, BadgeCheck, AlertCircle, RefreshCw, CheckCircle2 } from 'lucide-react'
 import { parseStartParam } from '@/lib/tower-app-shared'
 import { AppCtx } from './ctx'
 import { createApi, TEXT } from './api'
@@ -28,6 +29,9 @@ import PersonScreen from './PersonScreen'
 import ReviewWizard from './ReviewWizard'
 import TeamScreen from './TeamScreen'
 import CreateTeamScreen from './CreateTeamScreen'
+import JobsTab from './JobsTab'
+import JobScreen from './JobScreen'
+import JobFormScreen from './JobFormScreen'
 import { GateScreen } from './GateChecklist'
 import WelcomeScreen, { welcomeSeen } from './WelcomeScreen'
 import s from './miniapp.module.css'
@@ -40,7 +44,8 @@ const RESUME_MIN_MS = 4000
 const ME_STALE_MS = 15000
 
 const TABS = [
-  { id: 'rating', label: 'Рейтинг', Icon: Trophy },
+  { id: 'jobs', label: 'Работа', Icon: Briefcase },
+  { id: 'rating', label: 'Люди', Icon: Trophy },
   { id: 'teams', label: 'Команды', Icon: Users },
   { id: 'me', label: 'Я', Icon: BadgeCheck },
 ]
@@ -79,7 +84,7 @@ function OpenInTelegram({ openUrl }) {
       <div className={s.brandCard}>
         <div className={s.brandEmoji} aria-hidden="true">🗼</div>
         <div className={s.brandTitle}>Вышки в США</div>
-        <div className={s.brandText}>Рейтинг, отзывы и команды монтажников.</div>
+        <div className={s.brandText}>Работа, рейтинг, отзывы и команды монтажников.</div>
         <div className={s.brandText}>Это приложение открывается внутри Telegram.</div>
         <a className={cx(s.btn, s.btn_primary, s.btn_lg, s.btnBlock)} href={openUrl} rel="noopener">
           <span>Открыть в Telegram</span>
@@ -117,8 +122,9 @@ export default function TowerMiniApp({ openUrl = 'https://t.me/TowerCrewBot?star
   const [phase, setPhaseState] = useState('boot') // boot | browser | error | ready
   const [err, setErr] = useState(null)
   const [meData, setMeData] = useState(null) // GET /me body: { me, gate, pending }
-  const [tab, setTabState] = useState('rating')
-  const [visited, setVisited] = useState({ rating: true })
+  const [tab, setTabState] = useState('jobs')
+  const [visited, setVisited] = useState({ jobs: true })
+  const [jobsKind, setJobsKind] = useState('hiring') // «Работа»: hiring | seeking
   const [stack, setStack] = useState([])
   const [nav, setNav] = useState('push')
   const [overlays, setOverlays] = useState(0)
@@ -134,7 +140,7 @@ export default function TowerMiniApp({ openUrl = 'https://t.me/TowerCrewBot?star
   const startedRef = useRef(false)
   const waDoneRef = useRef(false)
   const stackRef = useRef([])
-  const tabRef = useRef('rating')
+  const tabRef = useRef('jobs')
   const scrollMemo = useRef({})
   const backOverrides = useRef({})
   const overlayList = useRef([])
@@ -291,7 +297,13 @@ export default function TowerMiniApp({ openUrl = 'https://t.me/TowerCrewBot?star
   // ── Boot ──
   const route = useCallback((raw, me) => {
     const sp = parseStartParam(raw)
-    if (sp.screen === 'teams') setTab('teams')
+    if (sp.screen === 'jobs') {
+      setJobsKind(sp.kind === 'seeking' ? 'seeking' : 'hiring')
+      setTab('jobs')
+    } else if (sp.screen === 'job' && sp.id) {
+      setTab('jobs')
+      push('job', { id: sp.id })
+    } else if (sp.screen === 'teams') setTab('teams')
     else if (sp.screen === 'me') setTab('me')
     else if (sp.screen === 'person' && sp.id) push('person', { id: sp.id })
     else if (sp.screen === 'review' && sp.id) push('person', { id: sp.id, autoReview: sp.id !== me?.id })
@@ -312,10 +324,10 @@ export default function TowerMiniApp({ openUrl = 'https://t.me/TowerCrewBot?star
     setMeData(r)
     const raw = startRawRef.current
     startRawRef.current = ''
-    // First open from the group / menu → the welcome cards. A deep link (review,
-    // person, team) goes straight to its screen.
+    // First open from the group / menu / /jobs → the welcome cards. A deep link
+    // (a listing, review, person, team) goes straight to its screen.
     const sp = raw ? parseStartParam(raw) : null
-    if ((!sp || sp.screen === 'home') && !welcomeSeen()) setWelcome(true)
+    if ((!sp || sp.screen === 'home' || sp.screen === 'jobs') && !welcomeSeen()) setWelcome(true)
     setPhase('ready')
     if (raw) route(raw, r.me)
   }, [api, fail, route, setPhase])
@@ -428,6 +440,8 @@ export default function TowerMiniApp({ openUrl = 'https://t.me/TowerCrewBot?star
       case 'gate': return <GateScreen gate={p.gate} targetId={p.targetId} fromWizard={!!p.fromWizard} visible={top} />
       case 'team': return <TeamScreen id={p.id} visible={top} />
       case 'createTeam': return <CreateTeamScreen />
+      case 'job': return <JobScreen id={p.id} visible={top} />
+      case 'jobForm': return <JobFormScreen id={p.id || null} kind={p.kind || 'hiring'} screenKey={e.key} visible={top} />
       default: return null
     }
   }
@@ -461,6 +475,9 @@ export default function TowerMiniApp({ openUrl = 'https://t.me/TowerCrewBot?star
                   style={{ display: tab === t.id ? 'block' : 'none' }}
                   role="tabpanel"
                 >
+                  {t.id === 'jobs' && (
+                    <JobsTab visible={onTabs && tab === 'jobs'} kind={jobsKind} onKind={setJobsKind} />
+                  )}
                   {t.id === 'rating' && <RatingTab visible={onTabs && tab === 'rating'} />}
                   {t.id === 'teams' && <TeamsTab visible={onTabs && tab === 'teams'} />}
                   {t.id === 'me' && <MeTab visible={onTabs && tab === 'me'} />}

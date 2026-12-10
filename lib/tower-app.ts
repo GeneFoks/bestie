@@ -197,7 +197,8 @@ async function bestieOf(tgId) {
 
 // ── Response + auth wrapper ─────────────────────────────────────────────────
 const STATUS = {
-  auth: 401, bad_request: 400, invalid: 400, gate: 403, not_found: 404, rate: 429, schema: 503, error: 500,
+  auth: 401, bad_request: 400, invalid: 400, gate: 403, gate_admin: 403, forbidden: 403, not_found: 404, rate: 429,
+  schema: 503, soon: 503, error: 500,
 }
 
 export function appResponse(result) {

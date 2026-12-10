@@ -5,9 +5,11 @@
 // (globals.css flips them for light / dark), big tap targets, Russian copy.
 import { useEffect, useRef, useState } from 'react'
 import {
-  Star, ChevronLeft, Loader2, AlertCircle, RefreshCw, Search, X, Check,
+  Star, ChevronLeft, Loader2, AlertCircle, RefreshCw, Search, X, Check, MapPin, DollarSign,
 } from 'lucide-react'
-import { SKILLS, US_STATES, CRITERIA, SCORE_WORDS, fmtWorkDate } from '@/lib/tower-app-shared'
+import {
+  SKILLS, US_STATES, CRITERIA, SCORE_WORDS, fmtWorkDate, LISTING_STATUS_LABELS,
+} from '@/lib/tower-app-shared'
 import { useApp } from './ctx'
 import { TEXT } from './api'
 import s from './miniapp.module.css'
@@ -47,6 +49,58 @@ export function fmtDate(iso) {
 export function shareUrl(link) {
   return 'https://t.me/share/url?url=' + encodeURIComponent(link) +
     '&text=' + encodeURIComponent('Оставь мне отзыв в группе «Вышки в США» 🙏')
+}
+
+// '5 мин назад', '3 ч назад', 'вчера', '4 дня назад', older → '12 ноя 2026'.
+export function timeAgo(iso) {
+  const t = Date.parse(iso || '')
+  if (!Number.isFinite(t)) return ''
+  const min = Math.floor((Date.now() - t) / 60000)
+  if (min < 1) return 'только что'
+  if (min < 60) return `${min} мин назад`
+  const h = Math.floor(min / 60)
+  if (h < 24) return `${h} ч назад`
+  const d = Math.floor(h / 24)
+  if (d === 1) return 'вчера'
+  if (d < 7) return `${d} ${plural(d, ['день', 'дня', 'дней'])} назад`
+  return fmtDate(iso)
+}
+
+// Where a listing is: 'Dallas · TX, OK' (board) | full state names (full) | 'Любой штат'.
+export function placeText(l, full = false) {
+  const st = Array.isArray(l?.states) ? l.states : []
+  const states = full
+    ? st.map(stateName).join(', ')
+    : st.length > 3 ? st.slice(0, 3).join(', ') + ` +${st.length - 3}` : st.join(', ')
+  const parts = [l?.city, states].filter(Boolean)
+  return parts.length ? parts.join(' · ') : 'Любой штат'
+}
+
+// → true when copied. Telegram's webview may block the Clipboard API — then
+// the old textarea trick.
+export async function copyText(text) {
+  const t = String(text || '')
+  if (!t) return false
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(t)
+      return true
+    }
+  } catch {}
+  try {
+    const el = document.createElement('textarea')
+    el.value = t
+    el.setAttribute('readonly', '')
+    el.style.position = 'fixed'
+    el.style.opacity = '0'
+    document.body.appendChild(el)
+    el.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(el)
+    return !!ok
+  } catch {
+    return false
+  }
 }
 
 // ── Buttons, cards, chips ───────────────────────────────────────────────────
@@ -378,6 +432,48 @@ export function StatePicker({ value = '', onPick, allLabel = 'Все штаты'
   )
 }
 
+// Several states (the job form). value = codes; onToggle(code) adds / removes.
+export function StateMultiPicker({ value = [], onToggle }) {
+  const [f, setF] = useState('')
+  const q = f.trim().toLowerCase()
+  const list = q
+    ? US_STATES.filter((x) => x.name.toLowerCase().includes(q) || x.code.toLowerCase() === q)
+    : US_STATES
+  return (
+    <>
+      <div className={s.searchBox}>
+        <Search size={18} className={s.searchIcon} />
+        <input
+          className={s.searchInput}
+          value={f}
+          onChange={(e) => setF(e.target.value)}
+          placeholder="Найти штат"
+          autoComplete="off"
+          enterKeyHint="search"
+        />
+      </div>
+      <div className={s.pickList}>
+        {list.map((x) => {
+          const on = value.includes(x.code)
+          return (
+            <button
+              key={x.code}
+              type="button"
+              className={cx(s.pickItem, on && s.pickOn)}
+              aria-pressed={on}
+              onClick={() => onToggle(x.code)}
+            >
+              <span><span className={s.pickCode}>{x.code}</span>{x.name}</span>
+              {on && <Check size={18} />}
+            </button>
+          )
+        })}
+        {!list.length && <div className={s.emptyText} style={{ padding: 16 }}>Такого штата нет</div>}
+      </div>
+    </>
+  )
+}
+
 // ── People and reviews ──────────────────────────────────────────────────────
 export function RatingMini({ avg, count }) {
   if (!count) {
@@ -451,5 +547,67 @@ export function ReviewCard({ r, onAuthor }) {
       )}
       {r.text && <div className={s.reviewText}>{r.text}</div>}
     </div>
+  )
+}
+
+// ── Job board «Работа» ──────────────────────────────────────────────────────
+// open → green; expired / hidden → coral; closed → grey.
+export function ListingStatusTag({ status }) {
+  const label = LISTING_STATUS_LABELS[status] || status
+  if (status === 'open') return <span className={s.okTag}>{label}</span>
+  if (status === 'expired' || status === 'hidden') return <span className={cx(s.pill, s.pillWarn)}>{label}</span>
+  return <span className={s.pill}>{label}</span>
+}
+
+// One listing on the board (and its preview in the form: preview → not clickable).
+// l = Card from GET jobs (title, company, states, city, pay, perDiem, skills,
+// boosted, bumpedAt, author{ id, name, avg, count }).
+export function JobCard({ l, onClick = undefined, preview = false }) {
+  const a = l.author || {}
+  const all = l.skills || []
+  const skills = all.slice(0, 3)
+  const inner = (
+    <>
+      <span className={s.jobTitleRow}>
+        {l.boosted && <span className={s.jobPromo} aria-label="Admin">📢</span>}
+        <span className={s.jobTitle}>{l.title}</span>
+      </span>
+      {l.company && <span className={s.jobCompany}>{l.company}</span>}
+      <span className={s.jobMeta}>
+        <span className={s.jobMetaItem}><MapPin size={14} className={s.mutedIcon} /><span>{placeText(l)}</span></span>
+        {l.pay && (
+          <span className={s.jobMetaItem}>
+            <DollarSign size={14} className={s.goldIcon} /><span>{l.pay}{l.perDiem ? ' + суточные' : ''}</span>
+          </span>
+        )}
+      </span>
+      {skills.length > 0 && (
+        <span className={s.personTags}>
+          {skills.map((c) => <span key={c} className={s.miniTag}>{skillLabel(c)}</span>)}
+          {all.length > 3 && <span className={s.miniTag}>+{all.length - 3}</span>}
+        </span>
+      )}
+      <span className={s.jobFoot}>
+        <span className={s.jobAuthor}>
+          <Avatar id={a.id} name={a.name} size={24} />
+          <span className={s.jobAuthorName}>{a.name}</span>
+          {a.count ? (
+            <span className={s.jobAuthorRate}>
+              <Star size={13} fill="currentColor" className={s.goldIcon} />{fmtAvg(a.avg)} ({a.count})
+            </span>
+          ) : (
+            <span className={s.rateNone}>нет отзывов</span>
+          )}
+        </span>
+        <span className={s.jobTime}>{timeAgo(l.bumpedAt || l.createdAt)}</span>
+      </span>
+    </>
+  )
+  const cls = cx(s.jobCard, l.boosted && s.jobCardBoost, preview && s.jobCardStatic)
+  if (preview) return <div className={cls}>{inner}</div>
+  return (
+    <button type="button" className={cls} onClick={onClick} data-track="tower_job_card">
+      {inner}
+    </button>
   )
 }

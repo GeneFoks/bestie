@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { NextRequest, NextResponse } from 'next/server'
 import { getDb, getStripe, syncSubscription, safeEqual, cleanupEphemeral, GRACE_DAYS } from '@/lib/tower'
+import { sweepListingPosts } from '@/lib/tower-jobs'
 
 /**
  * Daily safety net for the «Вышки в США» paid group
@@ -18,7 +19,9 @@ import { getDb, getStripe, syncSubscription, safeEqual, cleanupEphemeral, GRACE_
  * starve newer ones.
  *
  * Also removes the bot's short group replies that are overdue (normally they
- * go on the next incoming update — this covers a quiet group).
+ * go on the next incoming update — this covers a quiet group), and turns the
+ * group posts of «Работа» vacancies that just expired into «Вакансия закрыта»
+ * (lib/tower-jobs.ts).
  *
  * Auth: x-cron-secret must match INTERNAL_API_SECRET.
  */
@@ -37,6 +40,8 @@ export async function POST(req: NextRequest) {
 
   let ephemeral = null
   try { ephemeral = await cleanupEphemeral({ max: 50, force: true }) } catch {}
+  let listings = null
+  try { listings = await sweepListingPosts({ max: 10 }) } catch {}
 
   const started = Date.now()
   const cutoff = new Date(started - GRACE_DAYS * 86400000).toISOString()
@@ -57,7 +62,7 @@ export async function POST(req: NextRequest) {
     .limit(MAX_ROWS)
   if (error) {
     console.error('[tower/sweep] query:', error.message)
-    return NextResponse.json({ error: error.message, ephemeral }, { status: 500 })
+    return NextResponse.json({ error: error.message, ephemeral, listings }, { status: 500 })
   }
 
   const todo = data || []
@@ -88,6 +93,6 @@ export async function POST(req: NextRequest) {
     }))
   }
 
-  console.log('[tower/sweep]', JSON.stringify({ ...counts, ephemeral }))
-  return NextResponse.json({ ok: true, ...counts, ephemeral, ran_at: new Date().toISOString() })
+  console.log('[tower/sweep]', JSON.stringify({ ...counts, ephemeral, listings }))
+  return NextResponse.json({ ok: true, ...counts, ephemeral, listings, ran_at: new Date().toISOString() })
 }

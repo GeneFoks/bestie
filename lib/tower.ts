@@ -22,7 +22,8 @@
 //
 // Teams, profiles and reviews live in lib/tower-teams.ts, the review gate and
 // the Telegram ↔ Bestie link in lib/tower-access.ts, the Mini App endpoints in
-// lib/tower-app.ts (they import this file — never import them from here).
+// lib/tower-app.ts, the job board «Работа» in lib/tower-jobs.ts (they import
+// this file — never import them from here).
 // ============================================================================
 import crypto from 'crypto'
 import Stripe from 'stripe'
@@ -90,8 +91,8 @@ export async function appLink(param = 'home') {
   return `https://t.me/${await botUsername()}?start=${p === 'home' ? 'app' : 'app_' + p}`
 }
 
-// The «Рейтинг» button left of the message field in the bot DM (setChatMenuButton).
-export const TOWER_MENU_BUTTON = { type: 'web_app', text: 'Рейтинг', web_app: { url: `${SITE}${APP_PATH}` } }
+// The «Приложение» button left of the message field in the bot DM (setChatMenuButton).
+export const TOWER_MENU_BUTTON = { type: 'web_app', text: 'Приложение', web_app: { url: `${SITE}${APP_PATH}` } }
 
 export const JOIN_LINK_NAME = 'Вступление через оплату'
 export const TOWER_KIND = 'tg_group_sub'
@@ -119,7 +120,8 @@ export const TOWER_ALLOWED_UPDATES = ['message', 'edited_message', 'chat_join_re
 // Menu in the private chat with the bot (default scope).
 export const TOWER_COMMANDS = [
   { command: 'start', description: 'Начать / статус подписки' },
-  { command: 'app', description: 'Открыть приложение: рейтинг, отзывы, команды' },
+  { command: 'app', description: 'Открыть приложение: работа, рейтинг, отзывы, команды' },
+  { command: 'jobs', description: 'Работа: вакансии и «ищу работу»' },
   { command: 'profile', description: 'Мой профиль: команда, рейтинг, отзывы' },
   { command: 'review', description: 'Оставить отзыв: /review @username' },
   { command: 'reviews', description: 'Отзывы обо мне' },
@@ -134,7 +136,8 @@ export const TOWER_COMMANDS = [
 // Menu inside the group (the «/» button). Kept minimal: every command opens
 // the Mini App — the group chat stays clean (lib/tower-teams.ts).
 export const TOWER_GROUP_COMMANDS = [
-  { command: 'app', description: 'Рейтинг, отзывы и команды — откроет приложение' },
+  { command: 'app', description: 'Работа, рейтинг, отзывы и команды — откроет приложение' },
+  { command: 'jobs', description: 'Вакансии и «ищу работу» — откроет приложение' },
   { command: 'review', description: 'Отзыв (ответом на сообщение) — откроет приложение' },
   { command: 'profile', description: 'Профиль человека (ответом) — откроет приложение' },
 ]
@@ -1127,7 +1130,7 @@ export async function handleTowerStripeEvent(event) {
 // ── Mini App migration probe (lib/migration_tower_miniapp.sql) ──────────────
 // Every new feature checks this first and degrades safely without it.
 const MISSING_CODES = ['42P01', '42703', 'PGRST200', 'PGRST204', 'PGRST205']
-const isMissingSchema = (e) => !!e && (MISSING_CODES.includes(e.code) ||
+export const isMissingSchema = (e) => !!e && (MISSING_CODES.includes(e.code) ||
   /does not exist|schema cache/i.test(String(e.message || '')))
 let schemaReady = false
 let schemaMissingAt = 0
