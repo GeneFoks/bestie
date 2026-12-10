@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { PageLoader } from '@/components/Loading'
 import { confirmSheet } from '@/components/ConfirmSheet'
-import { fmtWorkDate } from '@/lib/tower-app-shared'
+import { fmtWorkDate, LISTING_STATUS_LABELS } from '@/lib/tower-app-shared'
 
 const GOLD = '#D4AF37'
 const font = 'Plus Jakarta Sans, sans-serif'
@@ -17,6 +17,7 @@ const STATUS_COLOR = {
   incomplete: 'var(--text-dim)', canceled: '#FF7857', unpaid: '#FF7857',
   incomplete_expired: 'var(--text-dim)', paused: '#FF7857',
 }
+const LISTING_COLOR = { open: '#34D399', expired: '#FBBF24', closed: 'var(--text-dim)', hidden: '#FF7857' }
 
 function fmt(iso) {
   if (!iso) return '—'
@@ -47,6 +48,7 @@ export default function AdminTowerPage() {
   const [rv, setRv] = useState(null)
   const [rq, setRq] = useState('')
   const [rvBusy, setRvBusy] = useState(false)
+  const [lhiding, setLhiding] = useState('') // listing id being hidden / shown
 
   const copy = async (text) => {
     try {
@@ -192,6 +194,44 @@ export default function AdminTowerPage() {
     setHiding('')
   }
 
+  // «Скрыть» / «Показать» a listing on the «Работа» board — the row and the
+  // counts change in place.
+  const toggleListing = async (l) => {
+    if (lhiding || !l?.id) return
+    setLhiding(l.id)
+    const h = await authHeader()
+    if (!h) { setLhiding(''); return }
+    try {
+      const res = await fetch('/api/tower/admin', {
+        method: 'POST',
+        headers: { ...h, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'listing_hide', id: l.id, hidden: l.status !== 'hidden' }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && data.ok) {
+        setInfo((prev) => {
+          const j = prev?.jobs
+          if (!j?.listings) return prev
+          const bucket = (x) => (x.status === 'open' ? x.kind : x.status)
+          const next = { ...l, status: data.status || l.status }
+          const counts = { ...(j.counts || {}) }
+          const a = bucket(l)
+          const b = bucket(next)
+          if (a !== b) {
+            counts[a] = Math.max(0, (counts[a] || 0) - 1)
+            counts[b] = (counts[b] || 0) + 1
+          }
+          return { ...prev, jobs: { ...j, counts, listings: j.listings.map((x) => (x.id === l.id ? next : x)) } }
+        })
+      } else {
+        setError(data.error || `Ошибка ${res.status}`)
+      }
+    } catch {
+      setError('Нет связи с сервером')
+    }
+    setLhiding('')
+  }
+
   // Reviews by / about one person (Telegram id or @username) and «Ещё» paging.
   // base = rows already shown (appended to), [] = a fresh list.
   const loadReviews = async ({ q = '', before = '', base = [] } = {}) => {
@@ -271,6 +311,10 @@ export default function AdminTowerPage() {
   const pinned = mini.pinned && mini.pinned.message_id ? mini.pinned : null
   const cDisputed = Array.isArray(community.disputed) ? community.disputed : []
   const whereLabel = (r) => [r?.work_place, fmtWorkDate(r?.work_month, r?.work_year)].filter(Boolean).join(' · ')
+  // Job board «Работа» (lib/tower-jobs.ts → GET jobs)
+  const jobs = i.jobs || null
+  const jc = jobs?.counts || {}
+  const jl = Array.isArray(jobs?.listings) ? jobs.listings : []
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg)', fontFamily: font }}>
@@ -561,6 +605,81 @@ export default function AdminTowerPage() {
           </div>
         ) : null}
 
+        {jobs ? (
+          <div style={{ background: 'var(--surface-1)', border: '1px solid var(--border)', borderRadius: '14px', padding: '16px', marginBottom: '18px' }}>
+            <p style={{ margin: '0 0 8px', fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)' }}>
+              📋 Объявления
+            </p>
+            {jobs.error ? (
+              <p style={{ margin: 0, fontSize: '13px', color: 'var(--coral)', wordBreak: 'break-word' }}>Не удалось загрузить: {jobs.error}</p>
+            ) : !jobs.ready ? (
+              <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.55 }}>
+                Доска «Работа» ещё не включена — выполните в Supabase lib/migration_tower_jobs.sql (повторный запуск безопасен).
+                До этого в приложении на вкладке «Работа» написано «Раздел скоро откроется».
+              </p>
+            ) : (
+              <>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '18px', marginBottom: '10px' }}>
+                  {[
+                    ['Вакансии', jc.hiring],
+                    ['Ищут работу', jc.seeking],
+                    ['Истекли', jc.expired],
+                    ['Закрыты', jc.closed],
+                    ['Скрыты', jc.hidden],
+                  ].map(([k, v]) => (
+                    <div key={k}>
+                      <div style={{ fontSize: '12px', color: 'var(--text-dim)' }}>{k}</div>
+                      <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)' }}>{v ?? 0}</div>
+                    </div>
+                  ))}
+                </div>
+                <p style={{ margin: '0 0 12px', fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.55 }}>
+                  Доска «Работа» в приложении: вакансии и «ищу работу» с контактами. Смотреть и писать — всем; размещать — с подпиской Basic или Admin (или админам группы).
+                  Вакансии авторов с Admin бот один раз публикует в группе, на доске они 7 дней наверху с 📢. Объявление живёт 30 дней, автор может продлить.
+                  «Скрыть» убирает объявление с доски, а пост бота в группе меняет на «Вакансия закрыта». «Вакансии» и «Ищут работу» — открытые сейчас.
+                </p>
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', minWidth: '640px' }}>
+                    <thead>
+                      <tr style={{ textAlign: 'left', color: 'var(--text-dim)' }}>
+                        {['Когда', 'Автор', 'Тип', 'Заголовок', 'Статус', ''].map((h, idx) => (
+                          <th key={h || 'l-action-' + idx} style={{ padding: '8px', borderBottom: '1px solid var(--border)', fontWeight: 600 }}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {jl.length === 0 ? (
+                        <tr><td colSpan={6} style={{ padding: '18px', textAlign: 'center', color: 'var(--text-dim)' }}>Объявлений пока нет</td></tr>
+                      ) : jl.map((l) => (
+                        <tr key={l.id} style={{ color: 'var(--text-primary)', opacity: l.status === 'open' ? 1 : 0.6 }}>
+                          <td style={{ ...td, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>{fmt(l.created_at)}</td>
+                          <td style={td}>{personLabel(l.author)}<span style={{ color: 'var(--text-dim)' }}> · {l.author?.id}</span></td>
+                          <td style={{ ...td, whiteSpace: 'nowrap' }}>
+                            {l.kind === 'hiring' ? 'вакансия' : 'ищет работу'}{l.boosted ? ' 📢' : ''}{l.inGroup ? ' · в группе' : ''}
+                          </td>
+                          <td style={{ ...td, maxWidth: '260px', wordBreak: 'break-word' }}>{l.title}</td>
+                          <td style={{ ...td, whiteSpace: 'nowrap', fontWeight: 600, color: LISTING_COLOR[l.status] || 'var(--text-muted)' }}>
+                            {LISTING_STATUS_LABELS[l.status] || l.status}
+                          </td>
+                          <td style={{ ...td, whiteSpace: 'nowrap' }}>
+                            {l.status === 'closed' ? (
+                              <span style={{ color: 'var(--text-dim)' }}>—</span>
+                            ) : (
+                              <button onClick={() => toggleListing(l)} disabled={!!lhiding} style={{ ...smallBtn, cursor: lhiding ? 'wait' : 'pointer' }}>
+                                {lhiding === l.id ? '…' : l.status === 'hidden' ? 'Показать' : 'Скрыть'}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </div>
+        ) : null}
+
         <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: '0 0 10px' }}>
           Подписки: {Object.keys(i.counts || {}).length
             ? Object.entries(i.counts).map(([k, v]) => `${k}: ${v}`).join(' · ')
@@ -616,8 +735,8 @@ export default function AdminTowerPage() {
         </p>
 
         <div style={{ background: 'var(--surface-1)', border: `1px solid ${callbacksOn ? 'rgba(52,211,153,0.35)' : 'rgba(255,120,87,0.35)'}`, borderRadius: '14px', padding: '12px 14px', marginBottom: '12px', fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.55 }}>
-          {callbacksOn ? '✅' : '❗'} После деплоя нажмите «Подключить бота (webhook)» ещё раз — бот обновит меню команд (/app, /profile, /review, /access, /link …),
-          поставит кнопку «Рейтинг» (открывает приложение) в личке с ботом и будет получать нажатия кнопок («Работали вместе?», «Проверить снова», заявки в команды).
+          {callbacksOn ? '✅' : '❗'} После деплоя нажмите «Подключить бота (webhook)» ещё раз — бот обновит меню команд (/app, /jobs, /profile, /review, /access, /link …),
+          поставит кнопку «Приложение» (открывает приложение) в личке с ботом и будет получать нажатия кнопок («Работали вместе?», «Проверить снова», заявки в команды).
           {' '}{callbacksOn ? 'Кнопки сейчас доходят до бота.' : 'Сейчас нажатия кнопок до бота не доходят.'}
         </div>
 

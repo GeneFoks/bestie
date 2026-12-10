@@ -7,7 +7,8 @@
 //
 // The review wizard is checked with validateWizard() twice: in the Mini App
 // (to enable «Далее») and on the server (lib/tower-teams.ts storeWizardReview),
-// so the two never disagree.
+// so the two never disagree. Job board listings: validateListing() — the form
+// (app/tower/app/JobFormScreen.tsx) and the server (lib/tower-jobs.ts).
 // ============================================================================
 
 // ── Skills (Mini App «Я», filter chips in «Рейтинг») ────────────────────────
@@ -119,18 +120,21 @@ export const WIZARD_ERRORS = {
 }
 
 // ── Start params (startapp=… / ?go=…) ───────────────────────────────────────
-// Telegram allows only [A-Za-z0-9_-], ≤ 64 characters.
-export const START_PARAM_RE = /^(home|teams|me|person_\d{1,15}|review_\d{1,15}|team_[0-9a-f-]{36})$/
+// Telegram allows only [A-Za-z0-9_-], ≤ 64 characters. job_<uuid> = 40.
+export const START_PARAM_RE =
+  /^(home|teams|me|jobs|jobs_seek|person_\d{1,15}|review_\d{1,15}|team_[0-9a-f-]{36}|job_[0-9a-f-]{36})$/
 
-// → { screen: 'home'|'teams'|'me'|'person'|'review'|'team', id }; invalid → home.
+// → { screen: 'home'|'teams'|'me'|'jobs'|'person'|'review'|'team'|'job', id, kind? };
+// invalid → home. jobs / jobs_seek → { screen:'jobs', kind:'hiring'|'seeking' }.
 export function parseStartParam(s) {
   const p = String(s || '')
   if (!START_PARAM_RE.test(p)) return { screen: 'home', id: null }
   if (p === 'home' || p === 'teams' || p === 'me') return { screen: p, id: null }
+  if (p === 'jobs' || p === 'jobs_seek') return { screen: 'jobs', id: null, kind: p === 'jobs_seek' ? 'seeking' : 'hiring' }
   const i = p.indexOf('_')
   const kind = p.slice(0, i)
   const rest = p.slice(i + 1)
-  if (kind === 'team') return { screen: 'team', id: rest }
+  if (kind === 'team' || kind === 'job') return { screen: kind, id: rest }
   return { screen: kind, id: Number(rest) }
 }
 
@@ -247,6 +251,163 @@ export function validateWizard(input, { nowMs = Date.now(), slackMonths = 0 } = 
       wouldWorkAgain: x.wouldWorkAgain,
       text: text || null,
       rating,
+    },
+  }
+}
+
+// ── Job board «Работа» ──────────────────────────────────────────────────────
+// Listings: vacancies (hiring) and «ищу работу» (seeking). Same limits as the
+// CHECKs in lib/migration_tower_jobs.sql.
+export const LISTING_KINDS = ['hiring', 'seeking']
+export const LISTING_KIND_LABELS = { hiring: 'Ищут людей', seeking: 'Ищут работу' }
+// status as the server reports it ('expired' = open but past expires_at).
+export const LISTING_STATUS_LABELS = { open: 'открыто', expired: 'истекло', closed: 'закрыто', hidden: 'скрыто' }
+export const LISTING_LIMITS = {
+  TITLE_MIN: 3,
+  TITLE_MAX: 80,
+  COMPANY_MAX: 80,
+  CITY_MAX: 60,
+  PAY_MAX: 60,
+  PER_DIEM_MAX: 40,
+  DURATION_MAX: 60,
+  DESC_MAX: 1500,
+  PHONE_MAX: 30,
+  PHONE_DIGITS_MIN: 7,
+  PHONE_DIGITS_MAX: 15,
+  MAX_STATES: 5,
+  MAX_SKILLS: 6,
+  MAX_OPEN: 3,        // open (not expired) listings per author
+  MAX_PER_DAY: 5,     // created per 24 h per author
+  RENEW_DAYS: 3,      // «Продлить» at most once per 3 days
+  LIFETIME_DAYS: 30,  // expires_at = created / renewed + 30 days
+  BOOST_DAYS: 7,      // Admin vacancies: 📢 on top of the board for 7 days
+}
+
+// validateListing() error texts. field ∈ kind | title | company | states | city |
+// skills | pay | perDiem | duration | description | phone.
+export const JOB_ERRORS = {
+  kind: 'Выбери, что публикуешь: вакансию или «ищу работу».',
+  title: `Заголовок — от ${LISTING_LIMITS.TITLE_MIN} до ${LISTING_LIMITS.TITLE_MAX} символов.`,
+  company: `Компания — до ${LISTING_LIMITS.COMPANY_MAX} символов.`,
+  states: `Можно выбрать до ${LISTING_LIMITS.MAX_STATES} штатов.`,
+  stateUnknown: 'Неизвестный штат.',
+  cityState: 'Выбери штат, в котором этот город.',
+  city: `Город — до ${LISTING_LIMITS.CITY_MAX} символов.`,
+  skills: `Можно выбрать до ${LISTING_LIMITS.MAX_SKILLS} навыков.`,
+  skillUnknown: 'Неизвестный навык.',
+  pay: `Укажи оплату — до ${LISTING_LIMITS.PAY_MAX} символов (например, «$30–35/час»).`,
+  perDiem: `Суточные — до ${LISTING_LIMITS.PER_DIEM_MAX} символов.`,
+  duration: `Срок — до ${LISTING_LIMITS.DURATION_MAX} символов.`,
+  description: `Описание — до ${LISTING_LIMITS.DESC_MAX} символов.`,
+  phone: `Телефон — только цифры, +, скобки, дефис и пробелы (до ${LISTING_LIMITS.PHONE_MAX} символов).`,
+  contact: 'Укажи телефон или заведи username в Telegram (Настройки → Имя пользователя)',
+}
+
+// Zero-width / bidi / control characters except \t and \n.
+const INVISIBLE_ML_RE = new RegExp('[\\p{Cf}\\u0000-\\u0008\\u000B-\\u001F\\u007F-\\u009F]', 'gu')
+
+// Multi-line text (descriptions): NFKC, \r\n → \n, tabs → spaces, invisible
+// characters out (line breaks stay), at most one empty line in a row.
+export function cleanMultiline(s) {
+  return String(s ?? '')
+    .normalize('NFKC')
+    .replace(/\r\n?/g, '\n')
+    .replace(/\t/g, ' ')
+    .replace(INVISIBLE_ML_RE, '')
+    .replace(/[  ]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+// A phone as typed, tidied: NFKC (full-width digits → ASCII), no invisible
+// characters, single spaces, dots and long dashes → «-» (469.555.0123).
+export function cleanPhone(s) {
+  return String(s ?? '').normalize('NFKC').replace(INVISIBLE_RE, '').replace(/[.\u2010-\u2015]/g, '-').replace(/\s+/g, ' ').trim()
+}
+
+// 'tel:' link for a stored phone ('+1 (469) 555-0123' → 'tel:+14695550123'); '' when none.
+export function telHref(phone) {
+  const p = String(phone || '').replace(/[^\d+]/g, '')
+  return p ? 'tel:' + p : ''
+}
+
+// → { ok:true, value:{ kind, title, company, states, city, skills, pay, perDiem,
+//                      duration, description, phone } }
+//   | { ok:false, field, error }
+// opts.username: the poster's VERIFIED Telegram username (server: initData;
+// the app: the server's answer). No username and no phone → field 'phone'.
+// company is kept for hiring only (seeking → null). No states = any state.
+export function validateListing(input, { username = null } = {}) {
+  const x = input && typeof input === 'object' ? input : {}
+  const L = LISTING_LIMITS
+  const fail = (field, error) => ({ ok: false, field, error })
+  const line = (v) => (v == null ? '' : cleanPlace(v))
+
+  const kind = String(x.kind || '')
+  if (!LISTING_KINDS.includes(kind)) return fail('kind', JOB_ERRORS.kind)
+
+  const title = line(x.title)
+  const titleLen = cpLen(title)
+  if (titleLen < L.TITLE_MIN || titleLen > L.TITLE_MAX) return fail('title', JOB_ERRORS.title)
+
+  const company = kind === 'hiring' ? line(x.company) : ''
+  if (cpLen(company) > L.COMPANY_MAX) return fail('company', JOB_ERRORS.company)
+
+  const rawStates = x.states == null ? [] : x.states
+  if (!Array.isArray(rawStates) || rawStates.length > 60) return fail('states', JOB_ERRORS.stateUnknown)
+  const states = Array.from(new Set(rawStates.map((v) => String(v ?? '').trim().toUpperCase())))
+  if (states.some((c) => !STATE_CODES.includes(c))) return fail('states', JOB_ERRORS.stateUnknown)
+  if (states.length > L.MAX_STATES) return fail('states', JOB_ERRORS.states)
+
+  const city = line(x.city)
+  if (cpLen(city) > L.CITY_MAX) return fail('city', JOB_ERRORS.city)
+  // No states = «любой штат» on the board, so a city needs its state.
+  if (city && !states.length) return fail('states', JOB_ERRORS.cityState)
+
+  const rawSkills = x.skills == null ? [] : x.skills
+  if (!Array.isArray(rawSkills) || rawSkills.length > 60) return fail('skills', JOB_ERRORS.skillUnknown)
+  const skills = Array.from(new Set(rawSkills.map((v) => String(v ?? '').trim())))
+  if (skills.some((c) => !SKILL_CODES.includes(c))) return fail('skills', JOB_ERRORS.skillUnknown)
+  if (skills.length > L.MAX_SKILLS) return fail('skills', JOB_ERRORS.skills)
+
+  const pay = line(x.pay)
+  const payLen = cpLen(pay)
+  if (payLen < 1 || payLen > L.PAY_MAX) return fail('pay', JOB_ERRORS.pay)
+
+  const perDiem = line(x.perDiem)
+  if (cpLen(perDiem) > L.PER_DIEM_MAX) return fail('perDiem', JOB_ERRORS.perDiem)
+
+  const duration = line(x.duration)
+  if (cpLen(duration) > L.DURATION_MAX) return fail('duration', JOB_ERRORS.duration)
+
+  const description = x.description == null ? '' : cleanMultiline(x.description)
+  if (cpLen(description) > L.DESC_MAX) return fail('description', JOB_ERRORS.description)
+
+  const phone = x.phone == null ? '' : cleanPhone(x.phone)
+  if (phone) {
+    const digits = phone.replace(/\D/g, '').length
+    if (cpLen(phone) > L.PHONE_MAX || !/^\+?[0-9() -]+$/.test(phone) ||
+        digits < L.PHONE_DIGITS_MIN || digits > L.PHONE_DIGITS_MAX) {
+      return fail('phone', JOB_ERRORS.phone)
+    }
+  }
+  const un = typeof username === 'string' && /^[A-Za-z0-9_]{1,64}$/.test(username) ? username : null
+  if (!un && !phone) return fail('phone', JOB_ERRORS.contact)
+
+  return {
+    ok: true,
+    value: {
+      kind,
+      title,
+      company: company || null,
+      states,
+      city: city || null,
+      skills,
+      pay,
+      perDiem: perDiem || null,
+      duration: duration || null,
+      description: description || null,
+      phone: phone || null,
     },
   }
 }

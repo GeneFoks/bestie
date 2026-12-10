@@ -95,8 +95,9 @@ const CREW_HELP =
 
 export const HELP_TEXT =
   `Я бот группы «${GROUP_NAME}».\n\n` +
-  '🗼 <b>Рейтинг, отзывы и команды — в приложении:</b> /app\n' +
-  '(кнопка «Рейтинг» внизу чата тоже открывает его)\n\n' +
+  '🗼 <b>Работа, рейтинг, отзывы и команды — в приложении:</b> /app\n' +
+  '💼 /jobs — работа: вакансии и «ищу работу» с контактами\n' +
+  '(кнопка «Приложение» внизу чата тоже открывает его)\n\n' +
   '👤 <b>Профиль и отзывы</b>\n' +
   '/profile — мой профиль\n' +
   '/reviews — отзывы обо мне\n' +
@@ -120,19 +121,22 @@ function unknownUser(u) {
 
 // ── Mini App buttons (web_app works only in the private chat) ──────────────
 const APP_DM_TEXT = {
-  home: `🗼 Рейтинг, отзывы и команды «${GROUP_NAME}» — в приложении 👇`,
+  home: `🗼 Работа, рейтинг, отзывы и команды «${GROUP_NAME}» — в приложении 👇`,
+  jobs: '💼 Работа: вакансии и «ищу работу» с контактами — в приложении 👇',
   teams: '👷 Команды — в приложении 👇',
   me: '👤 Твой профиль и отзывы — в приложении 👇',
 }
 const appButton = (param = 'home', text = '🗼 Открыть приложение') => [[{ text, web_app: { url: appUrl(param) } }]]
 const reviewButton = (targetId, text = '📝 Оставить отзыв') => appButton('review_' + Number(targetId), text)
 
-// /app, /rating, /start app[_<param>] → a web_app button into the right screen.
+// /app, /rating, /jobs, /start app[_<param>] → a web_app button into the right screen.
 export async function sendAppButton(from, param = 'home') {
   const p = START_PARAM_RE.test(String(param)) ? String(param) : 'home'
   const text = p.startsWith('person_') ? '👤 Профиль — в приложении 👇'
     : p.startsWith('review_') ? '📝 Отзыв — в приложении 👇'
     : p.startsWith('team_') ? '👷 Команда — в приложении 👇'
+    : p.startsWith('job_') ? '💼 Объявление — в приложении 👇'
+    : p === 'jobs' || p === 'jobs_seek' ? APP_DM_TEXT.jobs
     : (APP_DM_TEXT[p] || APP_DM_TEXT.home)
   return dm(from.id, text, appButton(p))
 }
@@ -1485,6 +1489,7 @@ const PRIVATE_COMMANDS = {
   '/help': 'help', '/помощь': 'help',
   '/cancel': 'cancel', '/отмена': 'cancel',
   '/app': 'app', '/rating': 'app', '/рейтинг': 'app', '/приложение': 'app',
+  '/jobs': 'jobs', '/работа': 'jobs', '/вакансии': 'jobs',
   '/link': 'link', '/привязать': 'link',
   '/access': 'access', '/доступ': 'access',
 }
@@ -1524,6 +1529,7 @@ export async function handleTeamsPrivate(msg, cmd, words) {
     if (kind === 'help') { await dm(from.id, HELP_TEXT, appButton('home')); return true }
     if (kind === 'cancel') { await dm(from.id, cancelled ? 'Отменено ✅' : 'Нечего отменять 🙂'); return true }
     if (kind === 'app') { await sendAppButton(from, 'home'); return true }
+    if (kind === 'jobs') { await sendAppButton(from, 'jobs'); return true }
     if (kind === 'link') { await sendLinkButton(from); return true }
     if (kind === 'access') { await sendGate(from); return true }
     if (cmd === '/start') {
@@ -1628,7 +1634,7 @@ export async function handleCallback(cq) {
 //
 // The bot is an admin, so it gets EVERY group message. This is the fast path:
 // a pure string check, no network, no DB.
-const GROUP_CMD_RE = /^\/(review|отзыв|profile|профиль|app|rating|рейтинг|приложение)(?:@([A-Za-z0-9_]{3,64}))?(?=\s|$)/i
+const GROUP_CMD_RE = /^\/(review|отзыв|profile|профиль|app|rating|рейтинг|приложение|jobs|работа|вакансии)(?:@([A-Za-z0-9_]{3,64}))?(?=\s|$)/i
 // Our private-chat commands typed in the group (with or without @bot) → the
 // matching screen of the app. Silence there would be a dead end.
 const GROUP_DM_RE = /^\/(crew|бригада|crewcreate|createcrew|crewjoin|joincrew|myteam|team|команда|reviews|отзывы|help|помощь|access|доступ|link|привязать)(?:@([A-Za-z0-9_]{3,64}))?(?=\s|$)/i
@@ -1640,7 +1646,10 @@ export function parseGroupCommand(text) {
   if (m) {
     const w = m[1].toLowerCase()
     return {
-      cmd: w === 'review' || w === 'отзыв' ? 'review' : w === 'profile' || w === 'профиль' ? 'profile' : 'app',
+      cmd: w === 'review' || w === 'отзыв' ? 'review'
+        : w === 'profile' || w === 'профиль' ? 'profile'
+        : w === 'jobs' || w === 'работа' || w === 'вакансии' ? 'jobs'
+        : 'app',
       bot: m[2] || '',
       rest: text.slice(m[0].length).trim(),
     }
@@ -1829,9 +1838,19 @@ async function groupRoute(ctx, gc) {
   if (gc.cmd === 'app') {
     return {
       param: 'home',
-      group: `${me}, рейтинг, отзывы и команды — в приложении 👇`,
+      group: `${me}, работа, рейтинг, отзывы и команды — в приложении 👇`,
       button: OPEN,
       dm: { text: APP_DM_TEXT.home, button: OPEN },
+    }
+  }
+
+  // /jobs · /работа · /вакансии — the «Работа» board (same pattern as /app).
+  if (gc.cmd === 'jobs') {
+    return {
+      param: 'jobs',
+      group: `${me}, вакансии и «ищу работу» — в приложении 👇`,
+      button: '💼 Работа',
+      dm: { text: APP_DM_TEXT.jobs, button: '💼 Работа' },
     }
   }
 
@@ -2200,10 +2219,10 @@ export async function setReviewHidden(id, hidden) {
   return { ok: true, id: data.id, hidden_at: data.hidden_at, group_message: groupMessage }
 }
 
-// ── For the Mini App (lib/tower-app.ts) — same rules, no copies ─────────────
+// ── For the Mini App (lib/tower-app.ts, lib/tower-jobs.ts) — same rules, no copies ──
 export {
   pagedRows, peopleByIds, plainName, membershipOf, teamById, teamMembers, profileData,
   checkPair, existingReview, editBlock, overDailyLimit, cleanName, nameProblem, teamRating,
-  allRatings, requireMember, SELF_REVIEW, LIMIT_TEXT, CHECK_FAILED,
+  allRatings, requireMember, hiddenIds, SELF_REVIEW, LIMIT_TEXT, CHECK_FAILED,
 }
 export const TEAM_LIMITS = { NAME_MIN, NAME_MAX, MAX_DESC }
