@@ -112,6 +112,8 @@ const LINK_TTL_SEC = { pay: 7 * 24 * 3600, manage: 24 * 3600, link: 30 * 60 }
 // (covers the account-wide «leave subscription past-due» setting).
 const PAST_DUE_GIVEUP_DAYS = 7
 
+// Admin welcome / upgrade DM: what the «Работа» board adds to the plan.
+const ADMIN_JOBS_LINE = 'Вакансия с доски «Работа» выйдет и в группе, а на доске 7 дней будет первой.'
 export const BANNED_TEXT = '⛔ Вы заблокированы в группе — оплата недоступна, напишите админу.'
 
 // Bot webhook setup (/admin/tower → «Подключить бота»). callback_query = inline
@@ -958,14 +960,16 @@ export async function enforceActive(row, out: any = { actions: [] }, opts: any =
         lines.push(promotedNow
           ? `Вам выдан значок админа «${ADMIN_TITLE}» — можно публиковать вакансии и рекламу.`
           : `Значок админа «${ADMIN_TITLE}» появится чуть позже.`)
+        lines.push(ADMIN_JOBS_LINE)
       }
       lines.push(
         '',
-        '<b>🗼 Приложение группы</b> — рейтинг, отзывы и команды. Как пользоваться:',
+        '<b>🗼 Приложение группы</b> — работа, рейтинг, отзывы и команды. Как пользоваться:',
         '1. Открой его кнопкой ниже (или в закрепе группы, или командой /app).',
-        '2. Вкладка «Я»: привяжи профиль Бести и заполни анкету — тогда сможешь оставлять отзывы.',
-        '3. Поработал с человеком — найди его в «Рейтинге» и нажми «Оставить отзыв».',
-        '4. Вкладка «Команды»: собери свою команду или попросись в чужую.',
+        '2. Вкладка «Работа»: размести вакансию или «ищу работу» — объявление висит 30 дней, его видят все.',
+        '3. Вкладка «Я»: привяжи профиль Бести и заполни анкету — тогда сможешь оставлять отзывы.',
+        '4. Поработал с человеком — найди его во вкладке «Люди» и нажми «Оставить отзыв».',
+        '5. Вкладка «Команды»: собери свою команду или попросись в чужую.',
         '',
         'Управлять подпиской: /manage',
       )
@@ -977,7 +981,7 @@ export async function enforceActive(row, out: any = { actions: [] }, opts: any =
       // Upgrade Basic → Admin later on. (If approved_at was just claimed by a
       // concurrent call, that call sends the welcome — no second message.)
       await dm(userId,
-        `Тариф <b>Admin</b> активен ✅\nВам выдан значок админа «${ADMIN_TITLE}» — можно публиковать вакансии и рекламу в «${GROUP_NAME}».`,
+        `Тариф <b>Admin</b> активен ✅\nВам выдан значок админа «${ADMIN_TITLE}» — можно публиковать вакансии и рекламу в «${GROUP_NAME}».\n${ADMIN_JOBS_LINE}`,
         [[{ text: '👉 Открыть группу', url: GROUP_URL }]])
     }
   }
