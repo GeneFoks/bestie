@@ -1,16 +1,20 @@
 // @ts-nocheck
 'use client'
 
-// «Я»: my card, the review checklist (R1), «работали вместе?» answers,
-// rating visibility, skills, state, the Bestie link.
+// «Я»: my card, «Мои объявления» (the «Работа» board), the review checklist
+// (R1), «работали вместе?» answers, rating visibility, skills, state, the
+// Bestie link.
 import { useEffect, useRef, useState } from 'react'
-import { MapPin, ChevronDown, ChevronRight, Check, UserPlus, Crown, Star, Link2 } from 'lucide-react'
-import { SKILLS, MAX_SKILLS, fmtWorkDate } from '@/lib/tower-app-shared'
+import {
+  MapPin, ChevronDown, ChevronRight, Check, UserPlus, Crown, Star, Link2, Plus, RefreshCw,
+} from 'lucide-react'
+import { SKILLS, MAX_SKILLS, fmtWorkDate, LISTING_LIMITS } from '@/lib/tower-app-shared'
 import { useApp } from './ctx'
 import { confirmTg } from './tg'
 import { GateChecklist } from './GateChecklist'
 import {
-  Avatar, Btn, Card, Chip, Section, Sheet, StatePicker, Stars, Toggle, cx, fmtAvg, reviewsText, shareUrl, stateName,
+  Avatar, Btn, Card, Chip, ListingStatusTag, Section, Sheet, StatePicker, Stars, Toggle, cx, fmtAvg, fmtDate,
+  reviewsText, shareUrl, stateName,
 } from './ui'
 import s from './miniapp.module.css'
 
@@ -35,6 +39,35 @@ export default function MeTab({ visible }) {
   const skillTimer = useRef(null)
   const meRef = useRef(me)
   meRef.current = me
+
+  // «Мои объявления» (GET jobs?view=mine): loaded each time the tab is shown.
+  const [jobs, setJobs] = useState(null) // { ready, listings } | null
+  const [renewing, setRenewing] = useState('')
+  const jobsShown = useRef(false)
+
+  const loadJobs = async () => {
+    const r = await api.get('jobs', { view: 'mine' })
+    if (r.ok) setJobs({ ready: r.ready !== false, listings: Array.isArray(r.listings) ? r.listings : [] })
+  }
+
+  useEffect(() => {
+    if (visible && !jobsShown.current) loadJobs()
+    jobsShown.current = visible
+  }, [visible])
+
+  const renewJob = async (l) => {
+    if (renewing) return
+    setRenewing(l.id)
+    const r = await api.post('jobs', { action: 'renew', id: l.id })
+    setRenewing('')
+    if (r.ok) {
+      haptic.ok()
+      toast(`Продлено на ${LISTING_LIMITS.LIFETIME_DAYS} дней ✅`, 'ok')
+    } else {
+      toast(r.error, 'error')
+    }
+    loadJobs()
+  }
 
   // The server copy changed (refresh) and nothing of ours is pending → take it.
   const skillsKey = (me?.skills || []).join(',')
@@ -193,6 +226,63 @@ export default function MeTab({ visible }) {
           {hidden && <span className={cx(s.pill, s.pillWarn)}>Скрыт из рейтинга</span>}
         </div>
       </Card>
+
+      {jobs?.ready && (
+        <Section title="Мои объявления">
+          {jobs.listings.length > 0 ? (
+            <div className={s.list}>
+              {jobs.listings.map((l) => (
+                <div key={l.id} className={s.myJob}>
+                  <button
+                    type="button"
+                    className={s.personRow}
+                    onClick={() => push('job', { id: l.id })}
+                    data-track="tower_me_job"
+                  >
+                    <span className={s.personMid}>
+                      <span className={s.personName}><span className={s.personNameText}>{l.title}</span></span>
+                      <span className={s.personSub}>
+                        {l.kind === 'hiring' ? 'Вакансия' : 'Ищу работу'}
+                        {l.status === 'open' ? ` · на доске до ${fmtDate(l.expiresAt)}` : ''}
+                        {l.status === 'hidden' ? ' · скрыто модератором' : ''}
+                      </span>
+                    </span>
+                    <ListingStatusTag status={l.status} />
+                    <ChevronRight size={18} className={s.rowChevron} />
+                  </button>
+                  {l.status === 'expired' && (
+                    <Btn
+                      size="sm"
+                      variant="outline"
+                      icon={<RefreshCw size={15} />}
+                      loading={renewing === l.id}
+                      disabled={!!renewing}
+                      onClick={() => renewJob(l)}
+                      track="tower_me_job_renew"
+                    >
+                      Продлить на {LISTING_LIMITS.LIFETIME_DAYS} дней
+                    </Btn>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className={s.smallNote} style={{ marginTop: 0 }}>
+              Пока нет объявлений. Ищешь людей на объект или работу — размести объявление, тебе напишут сами.
+            </div>
+          )}
+          <Btn
+            variant="outline"
+            block
+            icon={<Plus size={18} />}
+            onClick={() => push('jobForm', {})}
+            style={{ marginTop: 12 }}
+            track="tower_me_job_post"
+          >
+            Разместить объявление
+          </Btn>
+        </Section>
+      )}
 
       <Section title="Отзывы коллегам">
         <Card>

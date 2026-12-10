@@ -5,12 +5,12 @@
 // «Начать». Shown once per device (localStorage); «Как это работает» on the
 // «Я» tab opens it again. Deep links (a review / a person) skip it.
 import { useEffect, useRef, useState } from 'react'
-import { Trophy, Star, Users, ShieldCheck } from 'lucide-react'
+import { Briefcase, Star, Users, Megaphone } from 'lucide-react'
 import { haptic } from './tg'
 import { Btn, cx } from './ui'
 import s from './miniapp.module.css'
 
-const SEEN_KEY = 'tower_welcome_v1'
+const SEEN_KEY = 'tower_welcome_v2'
 
 export function welcomeSeen() {
   try { return localStorage.getItem(SEEN_KEY) === '1' } catch { return true }
@@ -21,28 +21,29 @@ function markSeen() {
 
 const SLIDES = [
   {
-    Icon: Trophy,
+    Icon: Briefcase,
     tone: 'gold',
-    title: 'Рейтинг монтажников «Вышки в США»',
-    text: 'Здесь видно, кто реально толковый. Оценки ставят коллеги, с которыми работали на объектах.',
+    title: 'Работа',
+    text: 'Кто ищет людей и кто ищет работу — с контактами, пиши напрямую.',
   },
   {
     Icon: Star,
     tone: 'gold',
-    title: 'Работали вместе — оцени',
-    text: 'Безопасность, качество, темп, документы и работа в команде. Тот, о ком отзыв, подтверждает, что вы правда работали вместе.',
+    title: 'Рейтинг и отзывы',
+    text: 'Коллеги оценивают тех, с кем работали на объектах. Видно, кто реально толковый.',
+    gateHint: true,
   },
   {
     Icon: Users,
     tone: 'green',
     title: 'Команды',
-    text: 'Собери свою команду или попросись в чужую — лидер подтвердит. У команды общий рейтинг.',
+    text: 'Собери свою команду или попросись в чужую. У команды общий рейтинг.',
   },
   {
-    Icon: ShieldCheck,
+    Icon: Megaphone,
     tone: 'green',
-    title: 'Только честные отзывы',
-    text: 'Писать отзывы могут участники с профилем на Бести, заполненной анкетой и подпиской. Смотреть рейтинг — все.',
+    title: 'Разместить объявление',
+    text: 'С подпиской от $10/мес. Смотреть объявления и писать авторам — всем.',
   },
 ]
 
@@ -94,8 +95,8 @@ export default function WelcomeScreen({ gateOk = false, onDone }) {
         </div>
         <h1 className={s.welcomeTitle}>{slide.title}</h1>
         <p className={s.welcomeText}>{slide.text}</p>
-        {last && !gateOk ? (
-          <p className={s.welcomeHint}>Что нужно для отзывов — во вкладке «Я», там же кнопки.</p>
+        {slide.gateHint && !gateOk ? (
+          <p className={s.welcomeHint}>Писать отзывы могут участники с профилем Бести и подпиской — что нужно, во вкладке «Я».</p>
         ) : null}
       </div>
 
