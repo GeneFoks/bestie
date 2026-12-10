@@ -8,7 +8,7 @@
 // Telegram contact = the person's own @username (the server takes it from
 // Telegram, never from the form); the phone is optional.
 import { useEffect, useRef, useState } from 'react'
-import { MapPin, ChevronDown, Check, Send, Megaphone } from 'lucide-react'
+import { MapPin, ChevronDown, Check, Send, Megaphone, Globe } from 'lucide-react'
 import { SKILLS, LISTING_LIMITS, validateListing, cleanPlace } from '@/lib/tower-app-shared'
 import { useApp } from './ctx'
 import { closingConfirm, confirmTg } from './tg'
@@ -536,6 +536,14 @@ export default function JobFormScreen({ id = null, kind: startKind = 'hiring', s
         {!editing && (
           <div className={s.smallNote}>Объявление будет на доске {L.LIFETIME_DAYS} дней — потом его можно продлить.</div>
         )}
+
+        <div className={s.notice}>
+          <Globe size={16} />
+          <span>
+            Объявление будет видно и на открытом сайте «Вышки США»: заголовок, оплата, место, срок
+            {username ? ' и твой Telegram' : ''}. Телефон и описание — только в приложении.
+          </span>
+        </div>
 
         {err?.field === 'form' && (
           <div className={s.fieldErr} id={fid('form')} role="alert">{err.text}</div>
