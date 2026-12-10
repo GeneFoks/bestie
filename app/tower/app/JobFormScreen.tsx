@@ -325,6 +325,13 @@ export default function JobFormScreen({ id = null, kind: startKind = 'hiring', s
           </>
         )}
         {atLimit && <div className={s.notice}>{limitText}</div>}
+        <div className={s.notice}>
+          <Globe size={16} />
+          <span>
+            Объявление будет видно и на открытом сайте «Вышки США»: заголовок, оплата, место, срок
+            {username ? ' и твой Telegram' : ''}. Телефон и описание — только в приложении.
+          </span>
+        </div>
 
         <label className={s.label} htmlFor={fid('title')}>Заголовок</label>
         <input
@@ -536,14 +543,6 @@ export default function JobFormScreen({ id = null, kind: startKind = 'hiring', s
         {!editing && (
           <div className={s.smallNote}>Объявление будет на доске {L.LIFETIME_DAYS} дней — потом его можно продлить.</div>
         )}
-
-        <div className={s.notice}>
-          <Globe size={16} />
-          <span>
-            Объявление будет видно и на открытом сайте «Вышки США»: заголовок, оплата, место, срок
-            {username ? ' и твой Telegram' : ''}. Телефон и описание — только в приложении.
-          </span>
-        </div>
 
         {err?.field === 'form' && (
           <div className={s.fieldErr} id={fid('form')} role="alert">{err.text}</div>
