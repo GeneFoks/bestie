@@ -13,6 +13,7 @@ import { adminCommunity, adminReviews, setReviewHidden } from '@/lib/tower-teams
 import { adsFilterEnabled, setAdsFilter, adsRemovedLog } from '@/lib/tower-ads'
 import { adminListings, setListingHidden } from '@/lib/tower-jobs'
 import { newsPostInfo, setNewsPost } from '@/lib/tower-news'
+import { memberTagsInfo, setMemberTagsEnabled, syncMemberTags } from '@/lib/tower-tags'
 
 // Admin status + one-click setup for @TowerCrewBot («Вышки в США»).
 // Auth: Authorization: Bearer <Supabase access token> of a users.is_admin = true account.
@@ -258,6 +259,11 @@ export async function GET(req: NextRequest) {
     } catch (e) {
       out.news = { error: e?.message || 'error' }
     }
+    try {
+      out.tags = await memberTagsInfo()
+    } catch (e) {
+      out.tags = { error: e?.message || 'error' }
+    }
 
     // Teams and reviews (lib/migration_tower_teams.sql). Missing tables must
     // not break the subscription status above.
@@ -337,6 +343,15 @@ export async function POST(req: NextRequest) {
       if (!r.ok) return NextResponse.json({ ok: false, error: r.error || 'setting not saved' }, { status: 502 })
       console.log('[tower/admin] news post', body?.enabled ? 'on' : 'off')
       return NextResponse.json({ ok: true, enabled: !!body?.enabled })
+    }
+
+    // «Подписчик» tags on/off (lib/tower-tags.ts); applied right away.
+    if (action === 'member_tags') {
+      const r = await setMemberTagsEnabled(!!body?.enabled)
+      if (!r.ok) return NextResponse.json({ ok: false, error: r.error || 'setting not saved' }, { status: 502 })
+      const sync = await syncMemberTags()
+      console.log('[tower/admin] member tags', body?.enabled ? 'on' : 'off', JSON.stringify(sync))
+      return NextResponse.json({ ok: true, enabled: !!body?.enabled, sync })
     }
 
     // «Напомнить заявкам»: the current pitch to pending requesters the bot can reach.

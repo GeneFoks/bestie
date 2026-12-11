@@ -599,6 +599,32 @@ export default function AdminTowerPage() {
           </div>
         ) : null}
 
+        {i.tags && !i.tags.error ? (
+          <div style={{ background: 'var(--surface-1)', border: '1px solid var(--border)', borderRadius: '14px', padding: '16px', marginBottom: '18px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', marginBottom: '8px' }}>
+              <p style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                🏷 Метка «{i.tags.tag}» в группе {i.tags.enabled ? '✅' : '⏸'}
+              </p>
+              <button onClick={() => run('member_tags', { enabled: !i.tags.enabled })} disabled={!!busy} style={{ padding: '8px 14px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text-muted)', fontWeight: 600, fontSize: '13px', cursor: busy ? 'wait' : 'pointer', fontFamily: font }}>
+                {i.tags.enabled ? 'Выключить' : 'Включить'}
+              </button>
+            </div>
+            <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.55 }}>
+              Раз в час бот ставит метку тем, кто платит, и снимает её, когда подписка кончилась. Если у человека уже есть своя метка, бот её не трогает. У тарифа Admin остаётся значок «Реклама». Сейчас с меткой: {i.tags.tagged}.
+            </p>
+            {i.tags.botCan === false ? (
+              <p style={{ margin: '8px 0 0', fontSize: '13px', color: 'var(--coral)', lineHeight: 1.55 }}>
+                У бота нет права менять метки. Telegram → группа → Изменить → Администраторы → @TowerCrewBot → включите право на метки участников.
+              </p>
+            ) : null}
+            {i.tags.membersCanEdit ? (
+              <p style={{ margin: '8px 0 0', fontSize: '13px', color: 'var(--coral)', lineHeight: 1.55 }}>
+                Участники могут сами писать себе любую метку, в том числе «{i.tags.tag}». Чтобы метке можно было верить, запретите это: группа → Изменить → Разрешения.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         {i.ads && !i.ads.error ? (
           <div style={{ background: 'var(--surface-1)', border: '1px solid var(--border)', borderRadius: '14px', padding: '16px', marginBottom: '18px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', marginBottom: '8px' }}>
