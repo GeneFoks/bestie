@@ -12,6 +12,7 @@ import {
 import { adminCommunity, adminReviews, setReviewHidden } from '@/lib/tower-teams'
 import { adsFilterEnabled, setAdsFilter, adsRemovedLog } from '@/lib/tower-ads'
 import { adminListings, setListingHidden } from '@/lib/tower-jobs'
+import { newsPostInfo, setNewsPost } from '@/lib/tower-news'
 
 // Admin status + one-click setup for @TowerCrewBot («Вышки в США»).
 // Auth: Authorization: Bearer <Supabase access token> of a users.is_admin = true account.
@@ -252,6 +253,11 @@ export async function GET(req: NextRequest) {
     } catch (e) {
       out.ads = { error: e?.message || 'error' }
     }
+    try {
+      out.news = await newsPostInfo()
+    } catch (e) {
+      out.news = { error: e?.message || 'error' }
+    }
 
     // Teams and reviews (lib/migration_tower_teams.sql). Missing tables must
     // not break the subscription status above.
@@ -322,6 +328,14 @@ export async function POST(req: NextRequest) {
       const r = await setAdsFilter(!!body?.enabled)
       if (!r.ok) return NextResponse.json({ ok: false, error: r.error || 'setting not saved' }, { status: 502 })
       console.log('[tower/admin] ads filter', body?.enabled ? 'on' : 'off')
+      return NextResponse.json({ ok: true, enabled: !!body?.enabled })
+    }
+
+    // Weekly news post on/off (lib/tower-news.ts).
+    if (action === 'news_post') {
+      const r = await setNewsPost(!!body?.enabled)
+      if (!r.ok) return NextResponse.json({ ok: false, error: r.error || 'setting not saved' }, { status: 502 })
+      console.log('[tower/admin] news post', body?.enabled ? 'on' : 'off')
       return NextResponse.json({ ok: true, enabled: !!body?.enabled })
     }
 
