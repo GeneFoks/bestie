@@ -563,6 +563,42 @@ export default function AdminTowerPage() {
           </div>
         ) : null}
 
+        {i.news && !i.news.error ? (
+          <div style={{ background: 'var(--surface-1)', border: '1px solid var(--border)', borderRadius: '14px', padding: '16px', marginBottom: '18px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', marginBottom: '8px' }}>
+              <p style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                📰 Новости сайта в группу {i.news.enabled ? '✅' : '⏸'}
+              </p>
+              <button onClick={() => run('news_post', { enabled: !i.news.enabled })} disabled={!!busy} style={{ padding: '8px 14px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text-muted)', fontWeight: 600, fontSize: '13px', cursor: busy ? 'wait' : 'pointer', fontFamily: font }}>
+                {i.news.enabled ? 'Выключить' : 'Включить'}
+              </button>
+            </div>
+            <p style={{ margin: '0 0 12px', fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.55 }}>
+              Когда на towerusajobs.com выходит новый выпуск, бот сам отправляет в группу один пост с заголовками. Каждый выпуск один раз, без закрепа.
+            </p>
+            {i.news.feedError ? (
+              <p style={{ margin: 0, fontSize: '13px', color: 'var(--coral)', wordBreak: 'break-word' }}>Не удалось прочитать выпуск с сайта: {i.news.feedError}</p>
+            ) : (
+              <>
+                <p style={{ margin: '0 0 6px', fontSize: '13px', color: 'var(--text-primary)', fontWeight: 600 }}>
+                  Последний выпуск: {i.news.date}.{' '}
+                  {i.news.row?.state === 'sent' ? `Отправлен в группу ${fmt(i.news.row.at)}.`
+                    : i.news.row ? 'Telegram не ответил при отправке. Проверьте группу: повторно бот не отправит.'
+                    : !i.news.enabled ? 'Отправка выключена.'
+                    : i.news.block === 'no_ask' ? 'В группу не пойдёт: в выпуске нет вопроса для группы.'
+                    : i.news.block === 'old' ? 'В группу не пойдёт: вышел больше двух дней назад.'
+                    : i.news.block === 'early' ? 'Уйдёт в группу в день выхода.'
+                    : 'Уйдёт в группу в течение часа (днём).'}
+                </p>
+                <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.55 }}>
+                  {i.news.items.map((n) => <li key={n.url}>{n.title}</li>)}
+                </ul>
+                {i.news.ask ? <p style={{ margin: '6px 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>{i.news.ask}</p> : null}
+              </>
+            )}
+          </div>
+        ) : null}
+
         {i.ads && !i.ads.error ? (
           <div style={{ background: 'var(--surface-1)', border: '1px solid var(--border)', borderRadius: '14px', padding: '16px', marginBottom: '18px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', marginBottom: '8px' }}>
