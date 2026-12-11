@@ -40,7 +40,7 @@
 // ============================================================================
 import {
   getDb, tg, esc, fmtDate, appLink, botUsername, resolveChatId, memberStatus, hasMembership, payUrl,
-  isMissingSchema, PLANS,
+  isMissingSchema, isMembershipRow, PLANS,
 } from '@/lib/tower'
 import { ratingsFor, peopleByIds, plainName, pagedRows, hiddenIds } from '@/lib/tower-teams'
 import {
@@ -319,6 +319,7 @@ async function buildBoard() {
       bumpedAt: r.bumped_at,
       author,
       // Only for publicJobs — cardOut does not pass them on.
+      _author: Number(r.author_telegram_id),
       _duration: r.duration || null,
       _username: r.contact_username || null,
       _hasPhone: !!r.contact_phone,
@@ -403,15 +404,36 @@ export async function appJobs(user, params) {
 // No sign-in: anyone on the internet reads this. Only what the form promises
 // («на сайте видно…»): title, pay, place, term and the Telegram contact. Never
 // the phone (only that there is one), the description or the author's name.
+// subscriber: the author pays for the group (the form says it is shown).
 // A phone typed into a visible field is cut out too.
 const PHONE_LIKE_RE = /\+?\(?\d(?:[\s().‐-―-]*\d){9,14}/g
 const noPhone = (s) => (s ? String(s).replace(PHONE_LIKE_RE, '[телефон в приложении]') : null)
+
+// Which of these authors pay for the group (any plan). Group admins may post
+// without a plan → no mark. Couldn't read → nobody is marked, never an error.
+async function payingAuthors(ids) {
+  if (!ids.length) return new Set()
+  try {
+    const { data, error } = await getDb().from('tg_subscriptions')
+      .select('telegram_user_id, plan, status, paid_until, removed_at, stripe_subscription_id')
+      .eq('chat_id', await resolveChatId())
+      .eq('livemode', true)
+      .in('telegram_user_id', ids)
+    if (error) throw new Error(error.message)
+    return new Set((data || []).filter(isMembershipRow).map((r) => Number(r.telegram_user_id)))
+  } catch (e) {
+    console.warn('[tower/jobs] paying authors:', e?.message || e)
+    return new Set()
+  }
+}
 
 export async function publicJobs() {
   return guarded('public', async () => {
     const now = Date.now()
     const live = (await board()).filter((l) => l._exp > now).sort(boardOrder(now))
-    const out = (kind) => Promise.all(live.filter((l) => l.kind === kind).slice(0, PUBLIC_MAX).map(async (l) => ({
+    const shown = (kind) => live.filter((l) => l.kind === kind).slice(0, PUBLIC_MAX)
+    const paying = await payingAuthors([...new Set([...shown('hiring'), ...shown('seeking')].map((l) => l._author))])
+    const out = (kind) => Promise.all(shown(kind).map(async (l) => ({
       id: l.id,
       title: noPhone(l.title),
       pay: noPhone(l.pay),
@@ -421,6 +443,7 @@ export async function publicJobs() {
       duration: noPhone(l._duration),
       telegram: l._username ? `https://t.me/${l._username}` : null,
       hasPhone: l._hasPhone,
+      subscriber: paying.has(l._author),
       appUrl: await appLink('job_' + l.id),
     })))
     const [hiring, seeking] = await Promise.all([out('hiring'), out('seeking')])
