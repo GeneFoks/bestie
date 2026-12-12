@@ -599,6 +599,51 @@ export default function AdminTowerPage() {
           </div>
         ) : null}
 
+        {i.event && !i.event.error ? (
+          <div style={{ background: 'var(--surface-1)', border: '1px solid var(--border)', borderRadius: '14px', padding: '16px', marginBottom: '18px' }}>
+            <p style={{ margin: '0 0 6px', fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)' }}>
+              🎉 Ивент: {i.event.title} · {i.event.dateText}
+            </p>
+            {i.event.schema === false ? (
+              <p style={{ margin: 0, fontSize: '13px', color: 'var(--coral)', lineHeight: 1.55 }}>
+                Запись не работает: выполните в Supabase lib/migration_tower_event.sql.
+              </p>
+            ) : (
+              <>
+                <p style={{ margin: '0 0 10px', fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.55 }}>
+                  Бесплатная запись в приложении группы{i.event.closed ? ' (закрыта)' : ''}. Записались: {i.event.people} · всего придёт людей: {i.event.going}
+                  {i.event.cancelled ? ` · отменили: ${i.event.cancelled}` : ''}.
+                  {i.event.link ? <> Ссылка на запись: <span style={{ wordBreak: 'break-all', color: 'var(--text-primary)' }}>{i.event.link}</span></> : null}
+                </p>
+                {i.event.rows.length ? (
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', color: 'var(--text-primary)' }}>
+                      <thead>
+                        <tr style={{ color: 'var(--text-dim)', textAlign: 'left' }}>
+                          {['Имя', 'Telegram', 'Человек', 'Штат', 'Телефон', 'Когда', ''].map((h) => <th key={h} style={{ padding: '4px 8px 4px 0', fontWeight: 600 }}>{h}</th>)}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {i.event.rows.map((r) => (
+                          <tr key={r.id} style={{ opacity: r.status === 'registered' ? 1 : 0.45, borderTop: '1px solid var(--border)' }}>
+                            <td style={{ padding: '6px 8px 6px 0' }}>{r.name}</td>
+                            <td style={{ padding: '6px 8px 6px 0' }}>{r.username ? `@${r.username}` : r.id}</td>
+                            <td style={{ padding: '6px 8px 6px 0' }}>{r.guests}</td>
+                            <td style={{ padding: '6px 8px 6px 0' }}>{r.state || '—'}</td>
+                            <td style={{ padding: '6px 8px 6px 0', whiteSpace: 'nowrap' }}>{r.phone || '—'}</td>
+                            <td style={{ padding: '6px 8px 6px 0', whiteSpace: 'nowrap' }}>{fmt(r.at)}</td>
+                            <td style={{ padding: '6px 0' }}>{r.status === 'registered' ? '' : 'отменил'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-dim)' }}>Пока никто не записался.</p>}
+              </>
+            )}
+          </div>
+        ) : null}
+
         {i.tags && !i.tags.error ? (
           <div style={{ background: 'var(--surface-1)', border: '1px solid var(--border)', borderRadius: '14px', padding: '16px', marginBottom: '18px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', marginBottom: '8px' }}>
