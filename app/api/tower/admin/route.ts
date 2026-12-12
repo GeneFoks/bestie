@@ -14,6 +14,7 @@ import { adsFilterEnabled, setAdsFilter, adsRemovedLog } from '@/lib/tower-ads'
 import { adminListings, setListingHidden } from '@/lib/tower-jobs'
 import { newsPostInfo, setNewsPost } from '@/lib/tower-news'
 import { memberTagsInfo, setMemberTagsEnabled, syncMemberTags } from '@/lib/tower-tags'
+import { adminEventInfo } from '@/lib/tower-event'
 
 // Admin status + one-click setup for @TowerCrewBot («Вышки в США»).
 // Auth: Authorization: Bearer <Supabase access token> of a users.is_admin = true account.
@@ -263,6 +264,12 @@ export async function GET(req: NextRequest) {
       out.tags = await memberTagsInfo()
     } catch (e) {
       out.tags = { error: e?.message || 'error' }
+    }
+    try {
+      out.event = await adminEventInfo()
+      out.event.link = await appLink('event')
+    } catch (e) {
+      out.event = { error: e?.message || 'error' }
     }
 
     // Teams and reviews (lib/migration_tower_teams.sql). Missing tables must

@@ -13,7 +13,7 @@
 // One Telegram BackButton handler: it closes an open sheet first, then asks the
 // top screen (the wizard steps back), then pops.
 // Start params (startapp / ?go=): home · jobs · jobs_seek · job_<uuid> · teams ·
-// me · person_<id> · review_<id> · team_<uuid>.
+// me · event · person_<id> · review_<id> · team_<uuid>.
 import Script from 'next/script'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Briefcase, Trophy, Users, BadgeCheck, AlertCircle, RefreshCw, CheckCircle2 } from 'lucide-react'
@@ -32,6 +32,7 @@ import CreateTeamScreen from './CreateTeamScreen'
 import JobsTab from './JobsTab'
 import JobScreen from './JobScreen'
 import JobFormScreen from './JobFormScreen'
+import EventScreen from './EventScreen'
 import { GateScreen } from './GateChecklist'
 import WelcomeScreen, { welcomeSeen } from './WelcomeScreen'
 import s from './miniapp.module.css'
@@ -305,6 +306,7 @@ export default function TowerMiniApp({ openUrl = 'https://t.me/TowerCrewBot?star
       push('job', { id: sp.id })
     } else if (sp.screen === 'teams') setTab('teams')
     else if (sp.screen === 'me') setTab('me')
+    else if (sp.screen === 'event') push('event')
     else if (sp.screen === 'person' && sp.id) push('person', { id: sp.id })
     else if (sp.screen === 'review' && sp.id) push('person', { id: sp.id, autoReview: sp.id !== me?.id })
     else if (sp.screen === 'team' && sp.id) {
@@ -441,6 +443,7 @@ export default function TowerMiniApp({ openUrl = 'https://t.me/TowerCrewBot?star
       case 'team': return <TeamScreen id={p.id} visible={top} />
       case 'createTeam': return <CreateTeamScreen />
       case 'job': return <JobScreen id={p.id} visible={top} />
+      case 'event': return <EventScreen visible={top} />
       case 'jobForm': return <JobFormScreen id={p.id || null} kind={p.kind || 'hiring'} screenKey={e.key} visible={top} />
       default: return null
     }

@@ -122,14 +122,14 @@ export const WIZARD_ERRORS = {
 // ── Start params (startapp=… / ?go=…) ───────────────────────────────────────
 // Telegram allows only [A-Za-z0-9_-], ≤ 64 characters. job_<uuid> = 40.
 export const START_PARAM_RE =
-  /^(home|teams|me|jobs|jobs_seek|person_\d{1,15}|review_\d{1,15}|team_[0-9a-f-]{36}|job_[0-9a-f-]{36})$/
+  /^(home|teams|me|jobs|jobs_seek|event|person_\d{1,15}|review_\d{1,15}|team_[0-9a-f-]{36}|job_[0-9a-f-]{36})$/
 
 // → { screen: 'home'|'teams'|'me'|'jobs'|'person'|'review'|'team'|'job', id, kind? };
 // invalid → home. jobs / jobs_seek → { screen:'jobs', kind:'hiring'|'seeking' }.
 export function parseStartParam(s) {
   const p = String(s || '')
   if (!START_PARAM_RE.test(p)) return { screen: 'home', id: null }
-  if (p === 'home' || p === 'teams' || p === 'me') return { screen: p, id: null }
+  if (p === 'home' || p === 'teams' || p === 'me' || p === 'event') return { screen: p, id: null }
   if (p === 'jobs' || p === 'jobs_seek') return { screen: 'jobs', id: null, kind: p === 'jobs_seek' ? 'seeking' : 'hiring' }
   const i = p.indexOf('_')
   const kind = p.slice(0, i)

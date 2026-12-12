@@ -13,6 +13,9 @@ import {
 } from './ui'
 import s from './miniapp.module.css'
 
+// The event banner disappears when the event day is over (lib/tower-event.ts closesAt).
+const EVENT_ENDS = Date.parse('2027-05-06T05:00:00Z')
+
 const PAGE = 30
 const KINDS = [
   { value: 'hiring', label: LISTING_KIND_LABELS.hiring },
@@ -108,6 +111,13 @@ export default function JobsTab({ visible, kind = 'hiring', onKind }) {
         )}
       </div>
       <div className={s.tabSub}>Вакансии и «ищу работу» — с контактами, пиши напрямую</div>
+      {Date.now() < EVENT_ENDS && (
+        <button type="button" className={s.banner} style={{ width: '100%', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit' }}
+          onClick={() => { haptic.tap(); push('event') }} data-track="tower_event_banner">
+          <span>🎉 <b>5 мая 2027</b> — Tower Technician Appreciation Day в Техасе. Бесплатно, нужна регистрация.</span>
+          <span style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Записаться ›</span>
+        </button>
+      )}
 
       <Segmented options={KINDS} value={kind} onChange={(v) => { haptic.select(); onKind?.(v) }} />
 

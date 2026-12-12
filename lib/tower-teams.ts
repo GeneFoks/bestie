@@ -125,6 +125,7 @@ const APP_DM_TEXT = {
   jobs: '💼 Работа: вакансии и «ищу работу» с контактами — в приложении 👇',
   teams: '👷 Команды — в приложении 👇',
   me: '👤 Твой профиль и отзывы — в приложении 👇',
+  event: '🎉 Запись на ивент Tower USA, 5 мая 2027 — в приложении 👇',
 }
 const appButton = (param = 'home', text = '🗼 Открыть приложение') => [[{ text, web_app: { url: appUrl(param) } }]]
 const reviewButton = (targetId, text = '📝 Оставить отзыв') => appButton('review_' + Number(targetId), text)
