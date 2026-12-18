@@ -33,6 +33,15 @@ function Check({ ok, title, children }) {
   )
 }
 
+const SOURCE_LABELS = {
+  direct: 'по @towerUSA (без метки)',
+  bot: 'ссылка из бота',
+  link: 'другая ссылка',
+  unknown: 'до меток',
+  'site-ru': 'сайт (RU)',
+  'site-en': 'сайт (EN)',
+}
+
 export default function AdminTowerPage() {
   const router = useRouter()
   const [info, setInfo] = useState(null)
@@ -41,6 +50,8 @@ export default function AdminTowerPage() {
   const [busy, setBusy] = useState('')
   const [lastResult, setLastResult] = useState(null)
   const [invite, setInvite] = useState(null) // { link, chat_id } | { error }
+  const [srcName, setSrcName] = useState('')
+  const [srcLink, setSrcLink] = useState(null) // { link, source } | { error }
   const [copied, setCopied] = useState('')
   const [hiding, setHiding] = useState('') // review id being hidden / shown
   // Reviews table beyond the latest 50: null = the list from the main GET;
@@ -145,6 +156,31 @@ export default function AdminTowerPage() {
       setInvite(res.ok && data.link ? { link: data.link, chat_id: data.chat_id } : { error: data.error || `Ошибка ${res.status}` })
     } catch {
       setInvite({ error: 'Нет связи с сервером' })
+    }
+    setBusy('')
+  }
+
+  // Ссылка-метка: отдельная ссылка с одобрением заявок для одного места (сайт, TikTok…)
+  const makeSourceLink = async () => {
+    if (busy) return
+    const source = srcName.trim().toLowerCase()
+    if (!/^[a-z0-9][a-z0-9-]{1,23}$/.test(source)) {
+      setSrcLink({ error: 'Метка: латиница, цифры и дефис, 2–24 знака (например site-ru, tiktok)' })
+      return
+    }
+    setBusy('src_link')
+    const h = await authHeader()
+    if (!h) { setBusy(''); return }
+    try {
+      const res = await fetch('/api/tower/admin', {
+        method: 'POST',
+        headers: { ...h, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'invite_link', source }),
+      })
+      const data = await res.json().catch(() => ({}))
+      setSrcLink(res.ok && data.link ? { link: data.link, source } : { error: data.error || `Ошибка ${res.status}` })
+    } catch {
+      setSrcLink({ error: 'Нет связи с сервером' })
     }
     setBusy('')
   }
@@ -553,6 +589,55 @@ export default function AdminTowerPage() {
             <p style={{ margin: '0 0 12px', fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.55 }}>
               Заявки в группу: всего {i.money.joins.total} · оплатили и вошли {i.money.joins.paid} · ждут оплаты {i.money.joins.pending}
               {i.money.joins.total ? ` · конверсия ${Math.round((i.money.joins.paid / i.money.joins.total) * 100)}%` : ''}
+            </p>
+            {Array.isArray(i.money.bySource) && i.money.bySource.length ? (
+              <div style={{ overflowX: 'auto', marginBottom: '12px' }}>
+                <table style={{ borderCollapse: 'collapse', fontSize: '13px', color: 'var(--text-muted)', minWidth: '320px' }}>
+                  <thead>
+                    <tr>
+                      {['Откуда', 'Заявок', 'Оплатили', 'Ждут', 'Конверсия'].map((h) => (
+                        <th key={h} style={{ textAlign: 'left', padding: '4px 12px 4px 0', color: 'var(--text-dim)', fontWeight: 600 }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {i.money.bySource.map((b) => (
+                      <tr key={b.source}>
+                        <td style={{ padding: '4px 12px 4px 0', color: 'var(--text-primary)' }}>{SOURCE_LABELS[b.source] || b.source}</td>
+                        <td style={{ padding: '4px 12px 4px 0' }}>{b.total}</td>
+                        <td style={{ padding: '4px 12px 4px 0' }}>{b.paid}</td>
+                        <td style={{ padding: '4px 12px 4px 0' }}>{b.pending}</td>
+                        <td style={{ padding: '4px 12px 4px 0' }}>{b.total ? Math.round((b.paid / b.total) * 100) + '%' : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+            {i.money.sourceReady === false ? (
+              <p style={{ margin: '0 0 12px', fontSize: '12px', color: 'var(--coral)' }}>
+                Метки источника ещё не сохраняются: выполните в Supabase lib/migration_tower_source.sql.
+              </p>
+            ) : null}
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '8px' }}>
+              <input value={srcName} onChange={(e) => setSrcName(e.target.value)} placeholder="метка, например tiktok" style={{ padding: '9px 12px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-primary)', fontSize: '14px', fontFamily: font, width: '200px' }} />
+              <button onClick={makeSourceLink} disabled={!!busy} style={{ padding: '10px 16px', borderRadius: '12px', border: '1px solid var(--border)', background: 'var(--surface-2, var(--surface-1))', color: 'var(--text-primary)', fontWeight: 700, fontSize: '14px', cursor: busy ? 'wait' : 'pointer', fontFamily: font, opacity: busy && busy !== 'src_link' ? 0.5 : 1 }}>
+                {busy === 'src_link' ? 'Создаём…' : 'Создать ссылку-метку'}
+              </button>
+            </div>
+            {srcLink?.error ? (
+              <p style={{ margin: '0 0 10px', fontSize: '13px', color: 'var(--coral)' }}>{srcLink.error}</p>
+            ) : srcLink?.link ? (
+              <div style={{ marginBottom: '10px' }}>
+                <p style={{ margin: '0 0 6px', fontSize: '13px', color: 'var(--text-muted)' }}>✅ Ссылка для «{srcLink.source}» (заявка → оплата → бот одобряет):</p>
+                <code style={codeBox}>{srcLink.link}</code>
+                <div style={{ marginTop: '6px' }}>
+                  <button onClick={() => copy(srcLink.link)} style={smallBtn}>{copied === srcLink.link ? 'Скопировано' : 'Скопировать ссылку'}</button>
+                </div>
+              </div>
+            ) : null}
+            <p style={{ margin: '0 0 12px', fontSize: '12px', color: 'var(--text-dim)', lineHeight: 1.55 }}>
+              Для каждого места своя ссылка: сайт, TikTok, другой чат. По ней тоже сначала заявка и оплата, бесплатно не войти. Кто пришёл по @towerUSA, попадает в «без метки».
             </p>
             <button onClick={() => run('remind_pending')} disabled={!!busy} style={{ padding: '10px 16px', borderRadius: '12px', border: '1px solid rgba(52,211,153,0.45)', background: 'rgba(52,211,153,0.12)', color: 'var(--green)', fontWeight: 700, fontSize: '14px', cursor: busy ? 'wait' : 'pointer', fontFamily: font, opacity: busy && busy !== 'remind_pending' ? 0.5 : 1 }}>
               {busy === 'remind_pending' ? 'Отправляем…' : 'Напомнить заявкам об оплате'}

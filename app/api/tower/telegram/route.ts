@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import {
   getDb, dm, esc, fmtDate, webhookSecret, safeEqual, payUrl, portalUrl, tg, getBot, appUrl, cleanupEphemeral,
   resolveChatId, isTowerChat, botUsername, memberStatus, isBannedByAdmin, loadRow, enforceActive,
-  isActiveStatus, isLiveStatus, PLANS, GROUP_NAME, GROUP_URL, ADMIN_TITLE, BANNED_TEXT, ABOUT_TEXT, PLANS_TEXT,
+  isActiveStatus, isLiveStatus, PLANS, joinSource, isMissingSchema, GROUP_NAME, GROUP_URL, ADMIN_TITLE, BANNED_TEXT, ABOUT_TEXT, PLANS_TEXT,
 } from '@/lib/tower'
 import {
   handleTeamsPrivate, handleGroupCommand, handleCallback, parseGroupCommand, profileAfterStart,
@@ -28,7 +28,7 @@ async function onJoinRequest(jr) {
   // For @username → id lookups (/review @username). Never throws.
   await upsertPerson(from)
 
-  await db.from('tg_join_requests').upsert({
+  const jrow = {
     chat_id: chatId,
     telegram_user_id: userId,
     user_chat_id: jr.user_chat_id || null,
@@ -37,7 +37,14 @@ async function onJoinRequest(jr) {
     status: 'pending',
     requested_at: now,
     resolved_at: null,
-  }, { onConflict: 'chat_id,telegram_user_id' })
+    source: joinSource(jr),
+  }
+  const up = await db.from('tg_join_requests').upsert(jrow, { onConflict: 'chat_id,telegram_user_id' })
+  if (up.error && isMissingSchema(up.error)) {
+    // колонки source ещё нет (lib/migration_tower_source.sql) — пишем заявку без метки
+    delete jrow.source
+    await db.from('tg_join_requests').upsert(jrow, { onConflict: 'chat_id,telegram_user_id' })
+  }
 
   const row = await loadRow(chatId, userId)
 
