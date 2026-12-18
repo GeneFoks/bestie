@@ -358,10 +358,11 @@ export async function demote(chatId, userId) {
 // join request, approved only for their own active subscription. The one link
 // it makes (admin-only, for a PRIVATE group) creates join requests, and is
 // revoked at once if Telegram did not honour that.
-export async function createJoinRequestLink(chatId) {
+export async function createJoinRequestLink(chatId, source = '') {
+  const name = source ? SOURCE_PREFIX + source : JOIN_LINK_NAME
   const r = await tg('createChatInviteLink', {
     chat_id: chatId,
-    name: JOIN_LINK_NAME,
+    name,
     creates_join_request: true, // member_limit is not allowed together with this
   })
   if (!r.ok || !r.result?.invite_link) return { ok: false, error: r.description || 'createChatInviteLink failed' }
@@ -369,7 +370,20 @@ export async function createJoinRequestLink(chatId) {
     const rv = await tg('revokeChatInviteLink', { chat_id: chatId, invite_link: r.result.invite_link })
     return { ok: false, error: 'Telegram создал ссылку без одобрения заявок' + (rv.ok ? ' — она сразу отозвана' : ' — отзовите её вручную') }
   }
-  return { ok: true, link: r.result.invite_link, name: r.result.name || JOIN_LINK_NAME, creates_join_request: true }
+  return { ok: true, link: r.result.invite_link, name: r.result.name || name, creates_join_request: true }
+}
+
+// ── Откуда пришла заявка ────────────────────────────────────────────────────
+// Ссылка-метка: invite link с одобрением заявок и именем «src:<метка>».
+// По @username (t.me/towerUSA) Telegram ссылку не присылает → 'direct'.
+export const SOURCE_PREFIX = 'src:'
+export const SOURCE_RE = /^[a-z0-9][a-z0-9-]{1,23}$/
+export function joinSource(jr) {
+  const name = jr?.invite_link?.name
+  if (!jr?.invite_link) return 'direct'
+  if (name && name.startsWith(SOURCE_PREFIX)) return name.slice(SOURCE_PREFIX.length).slice(0, 24) || 'link'
+  if (name === JOIN_LINK_NAME) return 'bot'
+  return 'link'
 }
 
 // Banned by a human admin (not our own 60-second kick, which we lift right away).
@@ -1334,17 +1348,26 @@ export async function remindPendingJoins() {
 
 // ── Money (/admin/tower «Деньги и воронка») ──────────────────────────────────
 // Live subscriptions only (test mode rows are left out).
-// → { mrr, active:{ basic, admin }, payingNow, everPaid, cancelled, joins:{ total, paid, pending } }
+// → { mrr, active:{ basic, admin }, payingNow, everPaid, cancelled, joins:{ total, paid, pending },
+//     sourceReady, bySource:[{ source, total, paid, pending }] }
 export async function moneyStats() {
   const db = getDb()
-  const [{ data: subs, error: sErr }, { data: joins, error: jErr }] = await Promise.all([
+  const [{ data: subs, error: sErr }, { data: joinsRaw, error: jErr }] = await Promise.all([
     db.from('tg_subscriptions')
       .select('telegram_user_id, plan, status, paid_until, approved_at, was_member_before, livemode, stripe_subscription_id')
       .eq('livemode', true).limit(10000),
-    db.from('tg_join_requests').select('telegram_user_id, status').limit(10000),
+    db.from('tg_join_requests').select('telegram_user_id, status, source').limit(10000),
   ])
   if (sErr) throw new Error('tg_subscriptions: ' + sErr.message)
-  if (jErr) throw new Error('tg_join_requests: ' + jErr.message)
+  let joins = joinsRaw
+  let sourceReady = true
+  if (jErr && isMissingSchema(jErr)) {
+    // migration_tower_source.sql ещё не выполнен — считаем без меток
+    sourceReady = false
+    const r = await db.from('tg_join_requests').select('telegram_user_id, status').limit(10000)
+    if (r.error) throw new Error('tg_join_requests: ' + r.error.message)
+    joins = r.data
+  } else if (jErr) throw new Error('tg_join_requests: ' + jErr.message)
   const active = { basic: 0, admin: 0 }
   const everPaid = new Set()
   let cancelled = 0
@@ -1355,10 +1378,14 @@ export async function moneyStats() {
     else if (s.status === 'canceled') cancelled += 1
   }
   const j = { total: 0, paid: 0, pending: 0 }
+  const by = {}
   for (const r of joins || []) {
     j.total += 1
-    if (r.status === 'approved') j.paid += 1
-    else if (r.status === 'pending') j.pending += 1
+    const src = sourceReady ? (r.source || 'unknown') : 'unknown'
+    const b = by[src] || (by[src] = { source: src, total: 0, paid: 0, pending: 0 })
+    b.total += 1
+    if (r.status === 'approved') { j.paid += 1; b.paid += 1 }
+    else if (r.status === 'pending') { j.pending += 1; b.pending += 1 }
   }
   return {
     mrr: active.basic * PLANS.basic.priceUsd + active.admin * PLANS.admin.priceUsd,
@@ -1367,6 +1394,8 @@ export async function moneyStats() {
     everPaid: everPaid.size,
     cancelled,
     joins: j,
+    sourceReady,
+    bySource: Object.values(by).sort((a, b) => b.total - a.total),
   }
 }
 

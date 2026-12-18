@@ -2,7 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import {
   getDb, getStripe, tg, webhookSecret, resolveChatId, findPrice, ensurePrices, portalConfigId,
-  createJoinRequestLink, knownChatIds,
+  createJoinRequestLink, knownChatIds, SOURCE_RE,
   PLANS, SITE, TOWER_CHAT, TOWER_CHAT_IS_ID, TOWER_EVENT_TYPES, GROUP_URL, GROUP_URL_FROM_ENV,
   GROUP_URL_ENV_INVALID, GROUP_URL_IS_BOT_FALLBACK, JOIN_LINK_NAME,
   TOWER_ALLOWED_UPDATES, TOWER_COMMANDS, TOWER_GROUP_COMMANDS, TOWER_MENU_BUTTON,
@@ -410,7 +410,11 @@ export async function POST(req: NextRequest) {
       } catch (e) {
         return NextResponse.json({ ok: false, error: 'Группа не найдена: ' + (e?.message || 'unknown') }, { status: 500 })
       }
-      const r = await createJoinRequestLink(chatId)
+      const source = String(body?.source || '').trim().toLowerCase()
+      if (source && !SOURCE_RE.test(source)) {
+        return NextResponse.json({ ok: false, error: 'Метка: латиница, цифры и дефис, 2–24 знака (например site-ru)' }, { status: 400 })
+      }
+      const r = await createJoinRequestLink(chatId, source)
       console.log('[tower/admin] invite_link:', r.ok ? 'created' : 'failed') // never log the link itself
       if (!r.ok) return NextResponse.json({ ok: false, chat_id: chatId, error: r.error }, { status: 502 })
       return NextResponse.json({
