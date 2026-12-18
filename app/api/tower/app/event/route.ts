@@ -4,7 +4,7 @@ import { withApp } from '@/lib/tower-app'
 import { appEvent, appEventAction } from '@/lib/tower-event'
 
 // Mini App «Ивент»: GET → the event, my registration, how many are coming;
-// POST { action:'save', name, guests, state, phone } | { action:'cancel' }.
+// POST { action:'save', lang, name, guests, state, phone, email } | { action:'cancel', lang }.
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: NextRequest) {

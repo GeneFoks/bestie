@@ -102,6 +102,16 @@ export function useTgBack(handler, on = true) {
   }, [handler, on])
 }
 
+// Lets the bot write to the person first (Telegram shows its own question).
+// Nothing happens when it is already allowed or the client is too old.
+export function askWriteAccess() {
+  const wa = getWA()
+  try {
+    if (!atLeast('6.9') || wa.initDataUnsafe?.user?.allows_write_to_pm) return
+    wa.requestWriteAccess()
+  } catch {}
+}
+
 export function confirmTg(msg) {
   return new Promise((resolve) => {
     const wa = getWA()

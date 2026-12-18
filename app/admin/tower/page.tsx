@@ -691,12 +691,12 @@ export default function AdminTowerPage() {
             </p>
             {i.event.schema === false ? (
               <p style={{ margin: 0, fontSize: '13px', color: 'var(--coral)', lineHeight: 1.55 }}>
-                Запись не работает: выполните в Supabase lib/migration_tower_event.sql.
+                Запись не работает: выполните в Supabase lib/migration_tower_event.sql и lib/migration_tower_event_2.sql.
               </p>
             ) : (
               <>
                 <p style={{ margin: '0 0 10px', fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.55 }}>
-                  Бесплатная запись в приложении группы{i.event.closed ? ' (закрыта)' : ''}. Записались: {i.event.people} · всего придёт людей: {i.event.going}
+                  Бесплатная запись в приложении группы{i.event.closed ? ' (закрыта)' : !i.event.opened ? ` (откроется ${i.event.opensText})` : ''}. Записались: {i.event.people} · всего придёт людей: {i.event.going}
                   {i.event.cancelled ? ` · отменили: ${i.event.cancelled}` : ''}.
                   {i.event.link ? <> Ссылка на запись: <span style={{ wordBreak: 'break-all', color: 'var(--text-primary)' }}>{i.event.link}</span></> : null}
                 </p>
@@ -705,7 +705,7 @@ export default function AdminTowerPage() {
                     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', color: 'var(--text-primary)' }}>
                       <thead>
                         <tr style={{ color: 'var(--text-dim)', textAlign: 'left' }}>
-                          {['Имя', 'Telegram', 'Человек', 'Штат', 'Телефон', 'Когда', ''].map((h) => <th key={h} style={{ padding: '4px 8px 4px 0', fontWeight: 600 }}>{h}</th>)}
+                          {['Имя', 'Telegram', 'Человек', 'Штат', 'Телефон', 'E-mail', 'Когда', ''].map((h) => <th key={h} style={{ padding: '4px 8px 4px 0', fontWeight: 600 }}>{h}</th>)}
                         </tr>
                       </thead>
                       <tbody>
@@ -716,8 +716,9 @@ export default function AdminTowerPage() {
                             <td style={{ padding: '6px 8px 6px 0' }}>{r.guests}</td>
                             <td style={{ padding: '6px 8px 6px 0' }}>{r.state || '—'}</td>
                             <td style={{ padding: '6px 8px 6px 0', whiteSpace: 'nowrap' }}>{r.phone || '—'}</td>
+                            <td style={{ padding: '6px 8px 6px 0', whiteSpace: 'nowrap' }}>{r.email || '—'}</td>
                             <td style={{ padding: '6px 8px 6px 0', whiteSpace: 'nowrap' }}>{fmt(r.at)}</td>
-                            <td style={{ padding: '6px 0' }}>{r.status === 'registered' ? '' : 'отменил'}</td>
+                            <td style={{ padding: '6px 0' }}>{r.status !== 'registered' ? 'отменил' : r.remindFailed ? 'напоминание не дошло' : ''}</td>
                           </tr>
                         ))}
                       </tbody>

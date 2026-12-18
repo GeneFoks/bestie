@@ -13,7 +13,8 @@ import {
 } from './ui'
 import s from './miniapp.module.css'
 
-// The event banner disappears when the event day is over (lib/tower-event.ts closesAt).
+// The event banner disappears when the event day is over (lib/tower-event.ts closesAt; opensAt = EVENT_OPENS).
+const EVENT_OPENS = Date.parse('2027-02-01T06:00:00Z')
 const EVENT_ENDS = Date.parse('2027-05-06T05:00:00Z')
 
 const PAGE = 30
@@ -114,8 +115,8 @@ export default function JobsTab({ visible, kind = 'hiring', onKind }) {
       {Date.now() < EVENT_ENDS && (
         <button type="button" className={s.banner} style={{ width: '100%', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit' }}
           onClick={() => { haptic.tap(); push('event') }} data-track="tower_event_banner">
-          <span>🎉 <b>5 мая 2027</b> — Tower Technician Appreciation Day в Техасе. Бесплатно, нужна регистрация.</span>
-          <span style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Записаться ›</span>
+          <span>🎉 <b>5 мая 2027</b> — Tower Technician Appreciation Day в Техасе. Бесплатно, {Date.now() < EVENT_OPENS ? 'запись с 1 февраля' : 'нужна регистрация'}.</span>
+          <span style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{Date.now() < EVENT_OPENS ? 'Подробнее' : 'Записаться'} ›</span>
         </button>
       )}
 
