@@ -394,7 +394,7 @@ export function Sheet({ open, onClose, title, children }) {
   )
 }
 
-export function StatePicker({ value = '', onPick, allLabel = 'Все штаты' }) {
+export function StatePicker({ value = '', onPick, allLabel = 'Все штаты', findLabel = 'Найти штат', noneLabel = 'Такого штата нет' }) {
   const [f, setF] = useState('')
   const q = f.trim().toLowerCase()
   const list = q
@@ -408,7 +408,7 @@ export function StatePicker({ value = '', onPick, allLabel = 'Все штаты'
           className={s.searchInput}
           value={f}
           onChange={(e) => setF(e.target.value)}
-          placeholder="Найти штат"
+          placeholder={findLabel}
           autoComplete="off"
           enterKeyHint="search"
         />
@@ -426,7 +426,7 @@ export function StatePicker({ value = '', onPick, allLabel = 'Все штаты'
             {value === x.code && <Check size={18} />}
           </button>
         ))}
-        {!list.length && <div className={s.emptyText} style={{ padding: 16 }}>Такого штата нет</div>}
+        {!list.length && <div className={s.emptyText} style={{ padding: 16 }}>{noneLabel}</div>}
       </div>
     </>
   )

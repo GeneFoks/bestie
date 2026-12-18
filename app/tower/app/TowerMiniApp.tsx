@@ -306,7 +306,7 @@ export default function TowerMiniApp({ openUrl = 'https://t.me/TowerCrewBot?star
       push('job', { id: sp.id })
     } else if (sp.screen === 'teams') setTab('teams')
     else if (sp.screen === 'me') setTab('me')
-    else if (sp.screen === 'event') push('event')
+    else if (sp.screen === 'event') push('event', { lang: sp.lang || null })
     else if (sp.screen === 'person' && sp.id) push('person', { id: sp.id })
     else if (sp.screen === 'review' && sp.id) push('person', { id: sp.id, autoReview: sp.id !== me?.id })
     else if (sp.screen === 'team' && sp.id) {
@@ -443,7 +443,7 @@ export default function TowerMiniApp({ openUrl = 'https://t.me/TowerCrewBot?star
       case 'team': return <TeamScreen id={p.id} visible={top} />
       case 'createTeam': return <CreateTeamScreen />
       case 'job': return <JobScreen id={p.id} visible={top} />
-      case 'event': return <EventScreen visible={top} />
+      case 'event': return <EventScreen visible={top} lang={p.lang || null} />
       case 'jobForm': return <JobFormScreen id={p.id || null} kind={p.kind || 'hiring'} screenKey={e.key} visible={top} />
       default: return null
     }
