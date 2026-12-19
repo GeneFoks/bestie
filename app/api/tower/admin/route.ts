@@ -14,7 +14,7 @@ import { adsFilterEnabled, setAdsFilter, adsRemovedLog } from '@/lib/tower-ads'
 import { adminListings, setListingHidden } from '@/lib/tower-jobs'
 import { newsPostInfo, setNewsPost } from '@/lib/tower-news'
 import { memberTagsInfo, setMemberTagsEnabled, syncMemberTags } from '@/lib/tower-tags'
-import { adminEventInfo } from '@/lib/tower-event'
+import { adminEventInfo, eventPinInfo, pinEventMessage } from '@/lib/tower-event'
 
 // Admin status + one-click setup for @TowerCrewBot («Вышки в США»).
 // Auth: Authorization: Bearer <Supabase access token> of a users.is_admin = true account.
@@ -268,6 +268,7 @@ export async function GET(req: NextRequest) {
     try {
       out.event = await adminEventInfo()
       out.event.link = await appLink('event')
+      out.event.pin = await eventPinInfo()
     } catch (e) {
       out.event = { error: e?.message || 'error' }
     }
@@ -333,6 +334,13 @@ export async function POST(req: NextRequest) {
     if (action === 'pin_app') {
       const r = await pinAppMessage()
       console.log('[tower/admin] pin_app', r.ok, r.pinned)
+      return NextResponse.json(r, { status: r.ok ? 200 : 502 })
+    }
+
+    // «Закрепить пост про ивент»: one message, edited on repeat.
+    if (action === 'pin_event') {
+      const r = await pinEventMessage()
+      console.log('[tower/admin] pin_event', r.ok, r.pinned)
       return NextResponse.json(r, { status: r.ok ? 200 : 502 })
     }
 
