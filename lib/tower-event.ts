@@ -12,7 +12,7 @@
 // Registration opens at opensAt by itself. Reminders: sendEventReminders(),
 // called by netlify/functions/tower-event-remind.mts.
 // ============================================================================
-import { appLink, dm, esc, getDb, isMissingSchema } from '@/lib/tower'
+import { appLink, dm, esc, getDb, getSetting, isMissingSchema, resolveChatId, setSetting, tg } from '@/lib/tower'
 import { STATE_CODES } from '@/lib/tower-app-shared'
 
 export const TOWER_EVENT = {
@@ -314,4 +314,73 @@ export async function adminEventInfo() {
       remindFailed: !!r.remind_failed, status: r.status, at: r.created_at,
     })),
   }
+}
+
+// ── «Закрепить пост про ивент» (/admin/tower) ───────────────────────────────
+// Text approved by the owner (2026-12-18): do not change it without their OK.
+// One message, pinned without a notification next to the app pin. Pressed
+// again → the same message is edited; a second one is sent only when Telegram
+// says the first is gone.
+export const EVENT_PIN_URL = 'https://towerusajobs.com/ivent-5-maya-2027/'
+export const EVENT_PIN_TEXT = [
+  '<b>Ивенты Tower USA</b>',
+  '',
+  'У нас будут разные ивенты для индустрии и для людей, которые работают на сотовых вышках в Соединённых Штатах.',
+  '',
+  'Первый ивент посвящён празднику Tower Technician Appreciation Day. Это день благодарности тем, кто работает на вышках.',
+  '',
+  '📅 Среда, 5 мая 2027',
+  '📍 Агора Техас, Burlington, TX',
+  '💵 Вход бесплатный, по регистрации',
+  '',
+  'Регистрация откроется в феврале 2027. Напишем об этом здесь, в группе.',
+].join('\n')
+const EVENT_PIN_KEY = 'pinned_event_message'
+
+// → { ok, message_id, edited, pinned, pinError, stored, error? }
+export async function pinEventMessage() {
+  const st = await getSetting(EVENT_PIN_KEY)
+  if (!st.ok) return { ok: false, error: 'База не ответила. Пост не отправлен, попробуйте ещё раз.' }
+  let chatId
+  try {
+    chatId = await resolveChatId()
+  } catch (e) {
+    return { ok: false, error: 'Группа не найдена: ' + (e?.message || 'unknown') }
+  }
+  const message = {
+    chat_id: chatId,
+    text: EVENT_PIN_TEXT,
+    parse_mode: 'HTML',
+    reply_markup: { inline_keyboard: [[{ text: 'Подробнее', url: EVENT_PIN_URL }]] },
+    link_preview_options: { is_disabled: true },
+  }
+  const prev = st.value && typeof st.value === 'object' ? st.value : null
+  let messageId = null
+  let edited = false
+  let stored = true
+  if (prev && Number(prev.chat_id) === Number(chatId) && Number(prev.message_id) > 0) {
+    const e = await tg('editMessageText', { ...message, message_id: Number(prev.message_id) })
+    if (e.ok || /not modified/i.test(e.description || '')) {
+      messageId = Number(prev.message_id)
+      edited = true
+    } else if (!/message to edit not found|MESSAGE_ID_INVALID/i.test(e.description || '')) {
+      return { ok: false, error: e.description || 'editMessageText failed' }
+    }
+  }
+  if (!messageId) {
+    const s = await tg('sendMessage', message)
+    if (!s.ok || !s.result?.message_id) return { ok: false, error: s.description || 'sendMessage failed' }
+    messageId = s.result.message_id
+    const w = await setSetting(EVENT_PIN_KEY, { chat_id: chatId, message_id: messageId })
+    stored = !!w.ok
+    if (!w.ok) console.warn('[tower-event] pinned message not stored:', w.error)
+  }
+  const p = await tg('pinChatMessage', { chat_id: chatId, message_id: messageId, disable_notification: true })
+  return { ok: true, message_id: messageId, edited, stored, pinned: !!p.ok, pinError: p.ok ? null : (p.description || null) }
+}
+
+// Message id for the admin button; null when not posted yet.
+export async function eventPinInfo() {
+  const st = await getSetting(EVENT_PIN_KEY)
+  return st.ok && st.value?.message_id ? { message_id: st.value.message_id } : null
 }

@@ -109,6 +109,14 @@ export default function AdminTowerPage() {
       })
       if (!ok) return
     }
+    if (action === 'pin_event') {
+      const ok = await confirmSheet({
+        title: 'Закрепить пост про ивент?',
+        body: 'Бот отправит в группу пост «Ивенты Tower USA» с кнопкой «Подробнее» и закрепит его без уведомления. Закреп с приложением останется. Повторное нажатие обновит этот же пост.',
+        confirmLabel: 'Закрепить',
+      })
+      if (!ok) return
+    }
     if (action === 'remind_pending') {
       const ok = await confirmSheet({
         title: 'Напомнить заявкам об оплате?',
@@ -474,6 +482,9 @@ export default function AdminTowerPage() {
           </button>
           <button onClick={() => run('pin_app')} disabled={!!busy} style={{ padding: '12px 18px', borderRadius: '12px', border: '1px solid rgba(212,175,55,0.45)', background: 'rgba(212,175,55,0.12)', color: GOLD, fontWeight: 700, fontSize: '14px', cursor: busy ? 'wait' : 'pointer', fontFamily: font, opacity: busy && busy !== 'pin_app' ? 0.5 : 1 }}>
             {busy === 'pin_app' ? 'Закрепляем…' : `Закрепить кнопку приложения в группе${pinned ? ` (сообщение #${pinned.message_id})` : ''}`}
+          </button>
+          <button onClick={() => run('pin_event')} disabled={!!busy} style={{ padding: '12px 18px', borderRadius: '12px', border: '1px solid rgba(212,175,55,0.45)', background: 'rgba(212,175,55,0.12)', color: GOLD, fontWeight: 700, fontSize: '14px', cursor: busy ? 'wait' : 'pointer', fontFamily: font, opacity: busy && busy !== 'pin_event' ? 0.5 : 1 }}>
+            {busy === 'pin_event' ? 'Закрепляем…' : i.event?.pin ? `Обновить закреп про ивент (сообщение #${i.event.pin.message_id})` : 'Закрепить пост про ивент в группе'}
           </button>
           <button onClick={() => { setRv(null); setRq(''); setLoading(true); load() }} disabled={!!busy} style={{ padding: '12px 18px', borderRadius: '12px', border: '1px solid var(--border)', background: 'var(--surface-1)', color: 'var(--text-muted)', fontWeight: 600, fontSize: '14px', cursor: 'pointer', fontFamily: font }}>
             Обновить
