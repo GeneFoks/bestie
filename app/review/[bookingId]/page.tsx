@@ -106,11 +106,7 @@ export default function ReviewPage({ params }) {
           receiver_id: other.id,
           spark_type: selectedSpark,
         })
-        // Decrease giver balance
-        await supabase.from('users').update({ sparks_balance: sparksBalance - 1 }).eq('id', userId)
-        // Increase receiver sparks_received
-        const { data: receiverData } = await supabase.from('users').select('sparks_received').eq('id', other.id).single()
-        await supabase.from('users').update({ sparks_received: (receiverData?.sparks_received || 0) + 1 }).eq('id', other.id)
+        // Both balances are moved by the database itself (trigger deduct_spark).
       }
 
       

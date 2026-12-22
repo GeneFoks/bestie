@@ -598,7 +598,7 @@ export default function AdminTowerPage() {
               ))}
             </div>
             <p style={{ margin: '0 0 12px', fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.55 }}>
-              Заявки в группу: всего {i.money.joins.total} · оплатили и вошли {i.money.joins.paid} · ждут оплаты {i.money.joins.pending}
+              Заявки в группу: всего {i.money.joins.total} · оплатили и вошли {i.money.joins.paid} · новые за {i.money.joins.freshDays} дн., ещё не оплатили: {i.money.joins.pending} · старые, так и не оплатили: {i.money.joins.stale}
               {i.money.joins.total ? ` · конверсия ${Math.round((i.money.joins.paid / i.money.joins.total) * 100)}%` : ''}
             </p>
             {Array.isArray(i.money.bySource) && i.money.bySource.length ? (
@@ -606,7 +606,7 @@ export default function AdminTowerPage() {
                 <table style={{ borderCollapse: 'collapse', fontSize: '13px', color: 'var(--text-muted)', minWidth: '320px' }}>
                   <thead>
                     <tr>
-                      {['Откуда', 'Заявок', 'Оплатили', 'Ждут', 'Конверсия'].map((h) => (
+                      {['Откуда', 'Заявок', 'Оплатили', 'Новые', 'Старые', 'Конверсия'].map((h) => (
                         <th key={h} style={{ textAlign: 'left', padding: '4px 12px 4px 0', color: 'var(--text-dim)', fontWeight: 600 }}>{h}</th>
                       ))}
                     </tr>
@@ -618,6 +618,7 @@ export default function AdminTowerPage() {
                         <td style={{ padding: '4px 12px 4px 0' }}>{b.total}</td>
                         <td style={{ padding: '4px 12px 4px 0' }}>{b.paid}</td>
                         <td style={{ padding: '4px 12px 4px 0' }}>{b.pending}</td>
+                        <td style={{ padding: '4px 12px 4px 0' }}>{b.stale}</td>
                         <td style={{ padding: '4px 12px 4px 0' }}>{b.total ? Math.round((b.paid / b.total) * 100) + '%' : '—'}</td>
                       </tr>
                     ))}
@@ -888,7 +889,7 @@ export default function AdminTowerPage() {
           Подписки: {Object.keys(i.counts || {}).length
             ? Object.entries(i.counts).map(([k, v]) => `${k}: ${v}`).join(' · ')
             : 'пока нет'}
-          {' '}· заявок в ожидании: {i.pendingJoinRequests ?? 0} · запустили бота: {i.botUsers ?? 0}
+          {' '}· новых заявок без оплаты за 7 дней: {i.pendingJoinRequests ?? 0} · запустили бота: {i.botUsers ?? 0}
         </p>
 
         <div style={{ overflowX: 'auto', border: '1px solid var(--border)', borderRadius: '14px', background: 'var(--surface-1)' }}>
