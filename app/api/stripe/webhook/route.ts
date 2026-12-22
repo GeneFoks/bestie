@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
 import { handleTowerStripeEvent } from '@/lib/tower'
+import { syncPaidSubscription, endPaidSubscription, periodEndIso } from '@/lib/stripe-sync'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2023-10-16' })
 
@@ -39,19 +40,31 @@ export async function POST(req: NextRequest) {
       const session = event.data.object as Stripe.Checkout.Session
       const meta = session.metadata || {}
 
-      // Expiry: 1 month from now
-      const expiresAt = new Date()
-      expiresAt.setMonth(expiresAt.getMonth() + 1)
+      // Paid until: what Stripe says; 1 month from now if it can't be read.
+      // Renewals move this date in 'customer.subscription.updated' below.
+      const fallback = new Date()
+      fallback.setMonth(fallback.getMonth() + 1)
+      let paidUntil = fallback.toISOString()
+      if (session.subscription) {
+        try {
+          const sub = await stripe.subscriptions.retrieve(session.subscription as string)
+          paidUntil = periodEndIso(sub) || paidUntil
+        } catch (err: any) {
+          console.warn('[webhook] could not read the subscription period:', err?.message)
+        }
+      }
 
       // ── Personal Bestie Plus subscription ──
       if (meta.kind === 'personal') {
         if (!meta.user_id) break
-        await admin.from('users').update({
+        const { error } = await admin.from('users').update({
           subscription_tier: 'plus',
-          plus_expires_at: expiresAt.toISOString(),
+          plus_expires_at: paidUntil,
           stripe_subscription_id: session.subscription as string,
           stripe_customer_id: session.customer as string,
         }).eq('id', meta.user_id)
+        // 500 → Stripe sends the event again, so nobody pays without getting Plus
+        if (error) throw new Error('plus upgrade: ' + error.message)
         console.log(`[webhook] user ${meta.user_id} upgraded to Plus`)
         break
       }
@@ -61,12 +74,11 @@ export async function POST(req: NextRequest) {
         const { crew_id, user_id } = meta
         if (!crew_id || !user_id) break
 
-        const periodEnd = new Date(); periodEnd.setMonth(periodEnd.getMonth() + 1)
         await admin.from('crew_subscriptions').upsert({
           crew_id, user_id,
           stripe_subscription_id: session.subscription as string,
           status: 'active',
-          current_period_end: periodEnd.toISOString(),
+          current_period_end: paidUntil,
         }, { onConflict: 'crew_id,user_id' })
 
         // Grant crew membership (idempotent)
@@ -150,7 +162,7 @@ export async function POST(req: NextRequest) {
 
       await admin.from('crews').update({
         plan,
-        plan_expires_at: expiresAt.toISOString(),
+        plan_expires_at: paidUntil,
         stripe_subscription_id: session.subscription as string,
         stripe_customer_id: session.customer as string,
       }).eq('id', crew_id)
@@ -159,27 +171,20 @@ export async function POST(req: NextRequest) {
       break
     }
 
+    // Every renewal, cancellation and card problem arrives here. Events can come
+    // out of order, so the current state is read from Stripe again.
+    case 'customer.subscription.created':
+    case 'customer.subscription.updated': {
+      const sub = await stripe.subscriptions.retrieve((event.data.object as Stripe.Subscription).id)
+      const result = await syncPaidSubscription(admin, sub)
+      console.log(`[webhook] subscription ${sub.id} synced`, JSON.stringify(result))
+      break
+    }
+
     case 'customer.subscription.deleted': {
       const sub = event.data.object as Stripe.Subscription
-
-      // Downgrade a personal Plus subscriber back to free (if this sub is theirs)
-      await admin.from('users')
-        .update({ subscription_tier: 'free', plus_expires_at: null, stripe_subscription_id: null })
-        .eq('stripe_subscription_id', sub.id)
-
-      // Find crew by subscription ID and downgrade to free
-      await admin.from('crews')
-        .update({ plan: 'free', plan_expires_at: null, stripe_subscription_id: null })
-        .eq('stripe_subscription_id', sub.id)
-
-      // Crew membership subscription cancelled → mark cancelled + remove member
-      const { data: crewSub } = await admin.from('crew_subscriptions')
-        .select('crew_id, user_id').eq('stripe_subscription_id', sub.id).maybeSingle()
-      if (crewSub) {
-        await admin.from('crew_subscriptions').update({ status: 'canceled' }).eq('stripe_subscription_id', sub.id)
-        await admin.from('crew_members').delete().eq('crew_id', crewSub.crew_id).eq('user_id', crewSub.user_id)
-        console.log(`[webhook] crew_sub cancelled: user ${crewSub.user_id} left crew ${crewSub.crew_id}`)
-      }
+      // Plus / crew plan → free, crew membership → removed
+      await endPaidSubscription(admin, sub.id)
       console.log(`[webhook] subscription ${sub.id} cancelled`)
       break
     }

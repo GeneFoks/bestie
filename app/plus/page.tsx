@@ -15,6 +15,7 @@ export default function PlusPage() {
   const [me, setMe] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [canManage, setCanManage] = useState(false)
 
   useEffect(() => {
     const load = async () => {
@@ -28,6 +29,10 @@ export default function PlusPage() {
         .single()
       setMe(u)
       setLoading(false)
+      // Only paid members have something to manage (granted Plus has no Stripe subscription)
+      const { data: paid } = await supabase
+        .from('users').select('stripe_subscription_id').eq('id', s.user.id).maybeSingle()
+      setCanManage(!!paid?.stripe_subscription_id)
     }
     load()
   }, [])
@@ -51,6 +56,23 @@ export default function PlusPage() {
     } catch {
       setBusy(false)
     }
+  }
+
+  const manage = async () => {
+    if (!session || busy) return
+    setBusy(true)
+    try {
+      const res = await fetch('/api/stripe/portal', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${session.access_token}` },
+      })
+      const data = await res.json()
+      if (data.url) { window.location.href = data.url; return }
+      showToast("Couldn't open the billing page — try again", { type: 'error' })
+    } catch {
+      showToast("Couldn't open the billing page — try again", { type: 'error' })
+    }
+    setBusy(false)
   }
 
   return (
@@ -87,13 +109,22 @@ export default function PlusPage() {
 
         {loading ? (
           <div style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '14px' }}>Loading…</div>
-        ) : active ? (
+        ) : active || canManage ? (
           <div style={{ textAlign: 'center', padding: '20px', borderRadius: '16px', background: 'rgba(52,211,153,0.12)', border: '1px solid rgba(52,211,153,0.4)' }}>
-            <p style={{ color: '#34D399', fontWeight: 700, fontSize: '16px', margin: '0 0 4px' }}>✅ You're a Plus member</p>
-            {me?.plus_expires_at && (
+            <p style={{ color: '#34D399', fontWeight: 700, fontSize: '16px', margin: '0 0 4px' }}>{active ? "✅ You're a Plus member" : "Your subscription needs attention"}</p>
+            {active && me?.plus_expires_at && (
               <p style={{ color: 'var(--text-muted)', fontSize: '13px', margin: 0 }}>
-                Renews {new Date(me.plus_expires_at).toLocaleDateString()}
+                Paid through {new Date(me.plus_expires_at).toLocaleDateString()}
               </p>
+            )}
+            {canManage && (
+              <button
+                onClick={manage}
+                disabled={busy}
+                style={{ marginTop: '14px', padding: '10px 18px', borderRadius: '12px', border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-primary)', fontSize: '14px', fontWeight: 600, cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.7 : 1 }}
+              >
+                {busy ? 'Opening…' : 'Manage or cancel subscription'}
+              </button>
             )}
           </div>
         ) : (
@@ -112,7 +143,7 @@ export default function PlusPage() {
         )}
 
         <p style={{ textAlign: 'center', color: 'var(--text-dim)', fontSize: '12px', marginTop: '16px' }}>
-          Secure payment via Stripe. You can cancel from your account anytime.
+          Secure payment via Stripe. You can cancel on this page anytime.
         </p>
       </div>
     </div>
