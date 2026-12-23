@@ -961,3 +961,67 @@ export async function adminListings() {
     }),
   }
 }
+
+// ── «Ищу работу» from the group (lib/tower-seekers.ts) ──────────────────────
+// Free, no plan check: the person wrote it in the group and tapped «Да,
+// показать». One open seeking listing per person.
+
+// → { ok, open: { id, title } | null, blocked } — blocked: a moderator hid
+// their seeking listing in the last 30 days.
+export async function seekerState(uid) {
+  if (!(await jobsReady())) return { ok: false }
+  const { data, error } = await getDb().from('tg_listings')
+    .select('id, title, status, created_at, expires_at')
+    .eq('author_telegram_id', Number(uid)).eq('kind', 'seeking')
+    .order('created_at', { ascending: false }).limit(20)
+  if (error) return { ok: false }
+  const rows = data || []
+  const open = rows.find((r) => statusOf(r) === 'open')
+  const since = Date.now() - L.LIFETIME_DAYS * DAY
+  return {
+    ok: true,
+    open: open ? { id: open.id, title: open.title } : null,
+    blocked: rows.some((r) => r.status === 'hidden' && Date.parse(r.created_at) > since),
+  }
+}
+
+// id: a uuid made from the group message, so a double tap creates one listing.
+// → { ok:true, id } | { ok:false, code, error }
+export async function createSeekerListing(user, { id, title, states, pay, description }) {
+  return guarded('seeker', async () => {
+    const uid = Number(user.id)
+    if (!UUID_RE.test(id)) return badRequest()
+    const before = await createdBefore(uid, id)
+    if (before) return before
+    const username = ownUsername(user)
+    const v = validateListing({ kind: 'seeking', title, states, pay, description }, { username })
+    if (!v.ok) return { ok: false, code: v.field === 'phone' ? 'username' : 'invalid', error: v.error }
+    const now = Date.now()
+    const iso = new Date(now).toISOString()
+    const x = v.value
+    const { error } = await getDb().from('tg_listings').insert({
+      id,
+      chat_id: await resolveChatId(),
+      author_telegram_id: uid,
+      kind: 'seeking',
+      title: x.title,
+      states: x.states,
+      pay: x.pay,
+      description: x.description,
+      contact_username: username,
+      status: 'open',
+      created_at: iso,
+      updated_at: iso,
+      bumped_at: iso,
+      expires_at: plusDays(now, L.LIFETIME_DAYS),
+    })
+    if (error) {
+      const same = error.code === '23505' ? await createdBefore(uid, id) : null
+      if (same) return same
+      throw new Error('tg_listings seeker insert: ' + error.message)
+    }
+    invalidateBoard()
+    console.log('[tower/jobs] seeker from the group', id)
+    return { ok: true, id }
+  })
+}

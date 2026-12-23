@@ -11,6 +11,7 @@ import {
 } from '@/lib/tower'
 import { adminCommunity, adminReviews, setReviewHidden } from '@/lib/tower-teams'
 import { adsFilterEnabled, setAdsFilter, adsRemovedLog } from '@/lib/tower-ads'
+import { seekersEnabled, setSeekers } from '@/lib/tower-seekers'
 import { adminListings, setListingHidden } from '@/lib/tower-jobs'
 import { newsPostInfo, setNewsPost } from '@/lib/tower-news'
 import { memberTagsInfo, setMemberTagsEnabled, syncMemberTags } from '@/lib/tower-tags'
@@ -251,7 +252,7 @@ export async function GET(req: NextRequest) {
       out.money = { error: e?.message || 'error' }
     }
     try {
-      out.ads = { enabled: await adsFilterEnabled(), removed: await adsRemovedLog() }
+      out.ads = { enabled: await adsFilterEnabled(), removed: await adsRemovedLog(), seekers: await seekersEnabled() }
     } catch (e) {
       out.ads = { error: e?.message || 'error' }
     }
@@ -349,6 +350,14 @@ export async function POST(req: NextRequest) {
       const r = await setAdsFilter(!!body?.enabled)
       if (!r.ok) return NextResponse.json({ ok: false, error: r.error || 'setting not saved' }, { status: 502 })
       console.log('[tower/admin] ads filter', body?.enabled ? 'on' : 'off')
+      return NextResponse.json({ ok: true, enabled: !!body?.enabled })
+    }
+
+    // «Ищу работу» → offer to show it on the site, on/off (lib/tower-seekers.ts).
+    if (action === 'seekers') {
+      const r = await setSeekers(!!body?.enabled)
+      if (!r.ok) return NextResponse.json({ ok: false, error: r.error || 'setting not saved' }, { status: 502 })
+      console.log('[tower/admin] seekers', body?.enabled ? 'on' : 'off')
       return NextResponse.json({ ok: true, enabled: !!body?.enabled })
     }
 
