@@ -10,6 +10,8 @@ import {
   upsertPerson, HELP_TEXT, TEAMS_ERROR_TEXT,
 } from '@/lib/tower-teams'
 import { looksLikeAd, handleAdMessage, sendAdsInfo } from '@/lib/tower-ads'
+import { looksLikeSeeker } from '@/lib/tower-seeker-text'
+import { handleSeekerMessage, handleSeekerCallback, isSeekerCallback } from '@/lib/tower-seekers'
 
 // Webhook for @TowerCrewBot («Вышки в США»). Registered from /admin/tower.
 export const dynamic = 'force-dynamic'
@@ -313,6 +315,10 @@ async function handleUpdate(req: NextRequest) {
       if (!kind && (type === 'supergroup' || type === 'group') && !(msg.from?.is_bot && !msg.sender_chat)) {
         const v = looksLikeAd(msg.text || msg.caption)
         if (v.ad && await isTowerChat(msg.chat)) { kind = 'ad'; adReason = v.reason }
+        // «Ищу работу»: the bot offers to show it on the site (lib/tower-seekers.ts).
+        // Only the person's own words — no forwards, no posts «as a channel».
+        else if (!v.ad && !msg.sender_chat && !msg.forward_origin && msg.from &&
+                 looksLikeSeeker(msg.text || msg.caption) && await isTowerChat(msg.chat)) kind = 'seeker'
       }
     } else if (update.callback_query) {
       const cq = update.callback_query
@@ -335,6 +341,8 @@ async function handleUpdate(req: NextRequest) {
     else if (kind === 'private') await onPrivateMessage(update.message)
     else if (kind === 'group') await handleGroupCommand(update.message)
     else if (kind === 'ad') await handleAdMessage(update.message || update.edited_message, adReason)
+    else if (kind === 'seeker') await handleSeekerMessage(update.message)
+    else if (kind === 'callback' && isSeekerCallback(update.callback_query.data)) await handleSeekerCallback(update.callback_query)
     else if (kind === 'callback') await handleCallback(update.callback_query)
   } catch (e) {
     console.error('[tower/telegram] error:', e?.message || e)

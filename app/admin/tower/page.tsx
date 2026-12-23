@@ -771,6 +771,22 @@ export default function AdminTowerPage() {
           <div style={{ background: 'var(--surface-1)', border: '1px solid var(--border)', borderRadius: '14px', padding: '16px', marginBottom: '18px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', marginBottom: '8px' }}>
               <p style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                🙋 «Ищу работу» из группы на сайт {i.ads.seekers ? '✅' : '⏸'}
+              </p>
+              <button onClick={() => run('seekers', { enabled: !i.ads.seekers })} disabled={!!busy} style={{ padding: '8px 14px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text-muted)', fontWeight: 600, fontSize: '13px', cursor: busy ? 'wait' : 'pointer', fontFamily: font }}>
+                {i.ads.seekers ? 'Выключить' : 'Включить'}
+              </button>
+            </div>
+            <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.55 }}>
+              Когда человек пишет в группе «ищу работу», бот предлагает показать объявление на сайте и в приложении. Без его «Да» ничего не появится. Одному человеку бот пишет не чаще раза в неделю.
+            </p>
+          </div>
+        ) : null}
+
+        {i.ads && !i.ads.error ? (
+          <div style={{ background: 'var(--surface-1)', border: '1px solid var(--border)', borderRadius: '14px', padding: '16px', marginBottom: '18px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', marginBottom: '8px' }}>
+              <p style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)' }}>
                 🧹 Вакансии и реклама — только с Admin {i.ads.enabled ? '✅' : '⏸'}
               </p>
               <button onClick={() => run('ads_filter', { enabled: !i.ads.enabled })} disabled={!!busy} style={{ padding: '8px 14px', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text-muted)', fontWeight: 600, fontSize: '13px', cursor: busy ? 'wait' : 'pointer', fontFamily: font }}>

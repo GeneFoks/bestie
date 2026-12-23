@@ -20,6 +20,7 @@ import {
   tg, dm, esc, resolveChatId, memberStatus, loadRow, isActiveStatus, payUrl, botUsername, getBot,
   getSetting, setSetting, rememberEphemeral, PLANS, GROUP_NAME, ADMIN_TITLE,
 } from '@/lib/tower'
+import { looksLikeSeeker } from '@/lib/tower-seeker-text'
 
 const MAX_LOG = 50
 const NOTICE_EVERY_MS = 10 * 60 * 1000
@@ -69,7 +70,8 @@ export function looksLikeAd(raw) {
   // A short question («Требуются ли монтажники в Техасе?») is not a vacancy.
   const question = /\?/.test(text) && text.length < 140 && !pay && !contact
   if (vacancy && !question) return { ad: true, reason: 'вакансия' }
-  if (pay && (contact || link)) return { ad: true, reason: 'вакансия' }
+  // «Ищу работу, от $35/час, тел. …» is a seeker, not a vacancy.
+  if (pay && (contact || link) && !looksLikeSeeker(text)) return { ad: true, reason: 'вакансия' }
   if (INVITE_RE.test(foreign)) return { ad: true, reason: 'ссылка на другую группу' }
   if (SPAM_RE.test(text) && (contact || link)) return { ad: true, reason: 'реклама' }
   if (SALE_RE.test(text) && (contact || link)) return { ad: true, reason: 'реклама' }
