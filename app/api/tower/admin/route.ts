@@ -7,7 +7,7 @@ import {
   GROUP_URL_ENV_INVALID, GROUP_URL_IS_BOT_FALLBACK, JOIN_LINK_NAME,
   TOWER_ALLOWED_UPDATES, TOWER_COMMANDS, TOWER_GROUP_COMMANDS, TOWER_MENU_BUTTON,
   MINIAPP_URL, MINIAPP_URL_ENV_INVALID, APP_PATH, appLink, miniappSchemaReady, getSetting, pinAppMessage,
-  remindPendingJoins, moneyStats,
+  remindPendingJoins, postPendingNotice, moneyStats,
 } from '@/lib/tower'
 import { adminCommunity, adminReviews, setReviewHidden } from '@/lib/tower-teams'
 import { adsFilterEnabled, setAdsFilter, adsRemovedLog } from '@/lib/tower-ads'
@@ -379,6 +379,13 @@ export async function POST(req: NextRequest) {
     }
 
     // «Напомнить заявкам»: the current pitch to pending requesters the bot can reach.
+    // «Пост для ожидающих»: one group post with the bot button, once per 14 days.
+    if (action === 'pending_post') {
+      const r = await postPendingNotice()
+      console.log('[tower/admin] pending_post', r.ok, r.message_id || r.error)
+      return NextResponse.json(r, { status: r.ok ? 200 : 502 })
+    }
+
     if (action === 'remind_pending') {
       const r = await remindPendingJoins()
       return NextResponse.json(r, { status: r.ok ? 200 : 502 })

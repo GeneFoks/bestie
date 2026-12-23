@@ -125,6 +125,14 @@ export default function AdminTowerPage() {
       })
       if (!ok) return
     }
+    if (action === 'pending_post') {
+      const ok = await confirmSheet({
+        title: 'Отправить пост для ожидающих?',
+        body: 'Бот отправит в группу одно сообщение для тех, кто подал заявку: вступление по подписке и кнопка «Тарифы и вступление». Его увидят все в группе. Повторить можно через 14 дней.',
+        confirmLabel: 'Отправить',
+      })
+      if (!ok) return
+    }
     setBusy(action)
     const h = await authHeader()
     if (!h) { setBusy(''); return }
@@ -491,6 +499,9 @@ export default function AdminTowerPage() {
           </button>
         </div>
 
+        {/* The group stays public as @towerUSA (owner's decision, 2026-12-22): this block shows only
+            when the group is private or its join link is broken. */}
+        {isPrivate || urlProblem ? (
         <div style={{ background: 'var(--surface-1)', border: `1px solid ${isPrivate && privateReady ? 'rgba(52,211,153,0.35)' : 'rgba(212,175,55,0.35)'}`, borderRadius: '14px', padding: '16px', marginBottom: '18px' }}>
           <p style={{ margin: '0 0 4px', fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)' }}>
             🔒 Закрыть группу (сделать частной)
@@ -572,6 +583,7 @@ export default function AdminTowerPage() {
             Старые ссылки t.me/towerUSA в прежних сообщениях перестанут работать — бот везде будет давать новую ссылку.
           </p>
         </div>
+        ) : null}
 
         {lastResult ? (
           <pre style={{ background: 'var(--surface-1)', border: '1px solid var(--border)', borderRadius: '12px', padding: '12px', fontSize: '12px', color: 'var(--text-muted)', overflowX: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word', marginBottom: '18px' }}>
@@ -652,9 +664,12 @@ export default function AdminTowerPage() {
             </p>
             <button onClick={() => run('remind_pending')} disabled={!!busy} style={{ padding: '10px 16px', borderRadius: '12px', border: '1px solid rgba(52,211,153,0.45)', background: 'rgba(52,211,153,0.12)', color: 'var(--green)', fontWeight: 700, fontSize: '14px', cursor: busy ? 'wait' : 'pointer', fontFamily: font, opacity: busy && busy !== 'remind_pending' ? 0.5 : 1 }}>
               {busy === 'remind_pending' ? 'Отправляем…' : 'Напомнить заявкам об оплате'}
+            </button>{' '}
+            <button onClick={() => run('pending_post')} disabled={!!busy} style={{ padding: '10px 16px', borderRadius: '12px', border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text-primary)', fontWeight: 700, fontSize: '14px', cursor: busy ? 'wait' : 'pointer', fontFamily: font, opacity: busy && busy !== 'pending_post' ? 0.5 : 1 }}>
+              {busy === 'pending_post' ? 'Отправляем…' : 'Пост для ожидающих в группу'}
             </button>
             <p style={{ margin: '8px 0 0', fontSize: '12px', color: 'var(--text-dim)', lineHeight: 1.55 }}>
-              Бот может написать только тем, кто нажимал у него «Запустить» (Telegram даёт писать по заявке лишь 5 минут). Каждому — один раз.
+              Бот может написать только тем, кто нажимал у него «Запустить» (Telegram даёт писать по заявке лишь 5 минут). Каждому — один раз. Остальные увидят пост: группу можно читать без вступления.
             </p>
           </div>
         ) : null}
