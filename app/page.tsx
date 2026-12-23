@@ -607,7 +607,7 @@ export default function HomePage() {
           <div style={{ display: 'flex', gap: '20px', fontSize: '13px', flexWrap: 'wrap' }}>
             {[
               { href: '/browse', label: 'Browse' }, { href: '/crews', label: 'Crews' },
-              { href: '/pulse', label: 'Pulse' }, { href: '/plans', label: 'Plans' }, { href: '#how-it-works', label: 'How It Works' }, { href: '/score-guide', label: 'Bestie Score' }, { href: '/terms', label: 'Terms' }, { href: '/privacy', label: 'Privacy' }, { href: '/signup', label: 'Join' },
+              { href: '/pulse', label: 'Pulse' }, { href: '/plans', label: 'Plans' }, { href: '#how-it-works', label: 'How It Works' }, { href: '/score-guide', label: 'Bestie Score' }, { href: '/terms', label: 'Terms' }, { href: '/privacy', label: 'Privacy' }, { href: '/signup', label: 'Join' }, { href: 'https://towerusajobs.com/en/', label: 'Tower USA: cell tower jobs' },
             ].map(l => (
               <Link key={l.label} href={l.href} style={{ color: 'var(--text-dim)', textDecoration: 'none', transition: 'color 0.2s' }} onMouseEnter={e=>e.target.style.color='var(--text-muted)'} onMouseLeave={e=>e.target.style.color='var(--text-dim)'}>{l.label}</Link>
             ))}
