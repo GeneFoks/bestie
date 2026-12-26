@@ -1330,8 +1330,8 @@ export async function remindPendingJoins() {
     const link = { u: r.telegram_user_id, c: chatId, n: r.first_name, un: r.username }
     const hello = r.first_name ? `👋 ${esc(r.first_name)}, привет!` : '👋 Привет!'
     const d = await dm(r.telegram_user_id,
-      `${hello}\n\nВы подавали заявку в группу <b>«${GROUP_NAME}»</b> — она всё ещё ждёт оплаты.\n\n` +
-      `${ABOUT_TEXT}\n\n${PLANS_TEXT}\n\nПосле оплаты заявка одобрится автоматически.`,
+      `${hello}\n\nТвоя заявка в группу <b>«${GROUP_NAME}»</b> ещё ждёт. Вступление у нас сейчас по подписке, от $${PLANS.basic.priceUsd} в месяц.\n\n` +
+      `${ABOUT_TEXT}\n\n${PLANS_TEXT}\n\nЧтобы вступить, нажми кнопку ниже и выбери тариф. После оплаты заявка одобрится сама.`,
       [
         [{ text: '💳 Выбрать тариф и оплатить', url: payUrl(link) }],
         [{ text: '🗼 Посмотреть приложение', web_app: { url: appUrl('home') } }],
@@ -1344,6 +1344,43 @@ export async function remindPendingJoins() {
   }
   console.log('[tower] remind pending joins: pending', ids.length, 'reachable', reachable.size, 'sent', sent, 'failed', failed)
   return { ok: true, pending: ids.length, reachable: reachable.size, sent, failed, already }
+}
+
+// ── «Пост для ожидающих» (/admin/tower) ─────────────────────────────────────
+// Most pending people never started the bot, so it can't write to them. The
+// group is public and they can read it → one group post whose button opens the
+// bot (/start join: plans + a personal pay link). At most once per 14 days.
+export const PENDING_POST_TEXT =
+  `👋 <b>Подал заявку в группу и ждёшь ответа?</b>\n\n` +
+  `Вступление у нас сейчас по подписке, от $${PLANS.basic.priceUsd} в месяц. Читать группу можно и без неё. ` +
+  `С подпиской можно писать здесь самому, размещать объявления в приложении и оставлять отзывы коллегам.\n\n` +
+  `Нажми кнопку ниже, и бот пришлёт тарифы и ссылку на оплату. После оплаты заявка одобрится сама.`
+const PENDING_POST_EVERY_MS = 14 * 24 * 3600 * 1000
+
+export async function postPendingNotice() {
+  const st = await getSetting('pending_post')
+  if (!st.ok) return { ok: false, error: 'Не удалось прочитать настройки: ' + st.error }
+  const last = Date.parse(st.value?.at || '') || 0
+  if (Date.now() - last < PENDING_POST_EVERY_MS) {
+    return { ok: false, error: `Такой пост уже был ${fmtDate(st.value.at)}. Повторить можно через 14 дней.` }
+  }
+  const chatId = await resolveChatId()
+  // Saved first: a double tap never posts twice.
+  const w = await setSetting('pending_post', { at: new Date().toISOString() })
+  if (!w.ok) return { ok: false, error: w.error }
+  const r = await tg('sendMessage', {
+    chat_id: chatId,
+    text: PENDING_POST_TEXT,
+    parse_mode: 'HTML',
+    link_preview_options: { is_disabled: true },
+    reply_markup: { inline_keyboard: [[{ text: '💳 Тарифы и вступление', url: `https://t.me/${await botUsername()}?start=join` }]] },
+  })
+  if (!r.ok) {
+    await setSetting('pending_post', st.value || {})
+    return { ok: false, error: 'Telegram: ' + r.description }
+  }
+  await setSetting('pending_post', { at: new Date().toISOString(), message_id: r.result.message_id })
+  return { ok: true, message_id: r.result.message_id }
 }
 
 // ── Money (/admin/tower «Деньги и воронка») ──────────────────────────────────

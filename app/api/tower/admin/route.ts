@@ -7,10 +7,11 @@ import {
   GROUP_URL_ENV_INVALID, GROUP_URL_IS_BOT_FALLBACK, JOIN_LINK_NAME,
   TOWER_ALLOWED_UPDATES, TOWER_COMMANDS, TOWER_GROUP_COMMANDS, TOWER_MENU_BUTTON,
   MINIAPP_URL, MINIAPP_URL_ENV_INVALID, APP_PATH, appLink, miniappSchemaReady, getSetting, pinAppMessage,
-  remindPendingJoins, moneyStats, joinFreshSince,
+  remindPendingJoins, postPendingNotice, moneyStats, joinFreshSince,
 } from '@/lib/tower'
 import { adminCommunity, adminReviews, setReviewHidden } from '@/lib/tower-teams'
 import { adsFilterEnabled, setAdsFilter, adsRemovedLog } from '@/lib/tower-ads'
+import { seekersEnabled, setSeekers } from '@/lib/tower-seekers'
 import { adminListings, setListingHidden } from '@/lib/tower-jobs'
 import { newsPostInfo, setNewsPost } from '@/lib/tower-news'
 import { memberTagsInfo, setMemberTagsEnabled, syncMemberTags } from '@/lib/tower-tags'
@@ -252,7 +253,7 @@ export async function GET(req: NextRequest) {
       out.money = { error: e?.message || 'error' }
     }
     try {
-      out.ads = { enabled: await adsFilterEnabled(), removed: await adsRemovedLog() }
+      out.ads = { enabled: await adsFilterEnabled(), removed: await adsRemovedLog(), seekers: await seekersEnabled() }
     } catch (e) {
       out.ads = { error: e?.message || 'error' }
     }
@@ -353,6 +354,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, enabled: !!body?.enabled })
     }
 
+    // «Ищу работу» → offer to show it on the site, on/off (lib/tower-seekers.ts).
+    if (action === 'seekers') {
+      const r = await setSeekers(!!body?.enabled)
+      if (!r.ok) return NextResponse.json({ ok: false, error: r.error || 'setting not saved' }, { status: 502 })
+      console.log('[tower/admin] seekers', body?.enabled ? 'on' : 'off')
+      return NextResponse.json({ ok: true, enabled: !!body?.enabled })
+    }
+
     // Weekly news post on/off (lib/tower-news.ts).
     if (action === 'news_post') {
       const r = await setNewsPost(!!body?.enabled)
@@ -371,6 +380,13 @@ export async function POST(req: NextRequest) {
     }
 
     // «Напомнить заявкам»: the current pitch to pending requesters the bot can reach.
+    // «Пост для ожидающих»: one group post with the bot button, once per 14 days.
+    if (action === 'pending_post') {
+      const r = await postPendingNotice()
+      console.log('[tower/admin] pending_post', r.ok, r.message_id || r.error)
+      return NextResponse.json(r, { status: r.ok ? 200 : 502 })
+    }
+
     if (action === 'remind_pending') {
       const r = await remindPendingJoins()
       return NextResponse.json(r, { status: r.ok ? 200 : 502 })
