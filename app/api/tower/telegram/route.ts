@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import {
   getDb, dm, esc, fmtDate, webhookSecret, safeEqual, payUrl, portalUrl, tg, getBot, appUrl, cleanupEphemeral,
   resolveChatId, isTowerChat, botUsername, memberStatus, isBannedByAdmin, loadRow, enforceActive,
-  isActiveStatus, isLiveStatus, PLANS, joinSource, isMissingSchema, GROUP_NAME, GROUP_URL, ADMIN_TITLE, BANNED_TEXT, ABOUT_TEXT, PLANS_TEXT,
+  isActiveStatus, isLiveStatus, PLANS, joinSource, isMissingSchema, GROUP_NAME, GROUP_URL, ADMIN_TITLE, BANNED_TEXT, ABOUT_TEXT, PLANS_TEXT, whyPaidText,
 } from '@/lib/tower'
 import {
   handleTeamsPrivate, handleGroupCommand, handleCallback, parseGroupCommand, profileAfterStart,
@@ -78,7 +78,7 @@ async function onJoinRequest(jr) {
     `${hello}\n\n` +
     `Группа <b>«${GROUP_NAME}»</b> — по подписке.\n\n` +
     `${ABOUT_TEXT}\n\n` +
-    `${PLANS_TEXT}\n\n` +
+    `${PLANS_TEXT}\n\n${whyPaidText()}\n\n` +
     `После оплаты заявка одобрится автоматически — ничего ждать не нужно.`,
     [
       [{ text: '💳 Выбрать тариф и оплатить', url: payUrl(link) }],
@@ -164,7 +164,7 @@ async function onStatus(from) {
   await dm(from.id,
     `Группа <b>«${GROUP_NAME}»</b> — по подписке.\n\n` +
     `${ABOUT_TEXT}\n\n` +
-    `${PLANS_TEXT}\n\n` +
+    `${PLANS_TEXT}\n\n${whyPaidText()}\n\n` +
     `Подайте заявку в группу и оплатите — заявка одобрится автоматически.`,
     [
       [{ text: '💳 Выбрать тариф и оплатить', url: payUrl(link) }],
@@ -195,7 +195,7 @@ async function onManage(from) {
     return
   }
   await dm(from.id,
-    `У вас пока нет подписки на «${GROUP_NAME}».\n\n${PLANS_TEXT}`,
+    `У вас пока нет подписки на «${GROUP_NAME}».\n\n${PLANS_TEXT}\n\n${whyPaidText()}`,
     [[{ text: '💳 Выбрать тариф и оплатить', url: payUrl(link) }]])
 }
 
