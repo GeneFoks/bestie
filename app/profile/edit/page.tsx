@@ -346,8 +346,11 @@ export default function EditProfilePage() {
       title: editPkg.title,
       activity_type: editPkg.activity_type,
       description: editPkg.description,
-      price_per_session: (!isPlus || editPkg.is_free) ? 0 : parseFloat(editPkg.price_per_session) || 0,
-      is_free: !isPlus ? true : editPkg.is_free,
+      // Without Plus the price can't be edited, so an existing one stays as it is
+      ...(isPlus ? {
+        price_per_session: editPkg.is_free ? 0 : parseFloat(editPkg.price_per_session) || 0,
+        is_free: editPkg.is_free,
+      } : {}),
       scheduled_at: editPkg.scheduled_at ? new Date(editPkg.scheduled_at).toISOString() : null,
     }).eq('id', id).select().single()
     if (data) {
