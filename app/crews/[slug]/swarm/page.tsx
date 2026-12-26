@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
+import { showToast } from '@/components/Toast'
 import { ArrowLeft, Zap, Send, Settings, CheckCircle, AlertCircle, Loader, Trash2 } from 'lucide-react'
 
 // ── Original brand icons (inline SVG) ───────────────────────────────
@@ -132,7 +133,8 @@ export default function SwarmPage() {
       // Load my agent
       const { data: a } = await supabase
         .from('crew_ai_agents')
-        .select('*')
+        // api_key is closed to the browser, so columns are listed one by one
+        .select('id, user_id, crew_id, provider, skills, is_active, created_at, updated_at')
         .eq('crew_id', c.id)
         .eq('user_id', s.user.id)
         .single()
@@ -267,24 +269,33 @@ export default function SwarmPage() {
     if (!agentSkills.trim() || !session || savingAgent) return
     setSavingAgent(true)
 
-    const payload = {
-      user_id: session.user.id,
-      crew_id: crew.id,
-      provider: agentProvider,
-      skills: agentSkills.trim(),
-      is_active: true,
-      updated_at: new Date().toISOString(),
-      ...(agentKey.trim() ? { api_key: agentKey.trim() } : {}),
+    let saved = null
+    try {
+      const res = await fetch('/api/swarm/agent', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          crew_id: crew.id,
+          provider: agentProvider,
+          skills: agentSkills.trim(),
+          ...(agentKey.trim() ? { api_key: agentKey.trim() } : {}),
+        }),
+      })
+      if (res.ok) saved = (await res.json()).agent
+    } catch (e) {
+      console.error(e)
+    }
+    setSavingAgent(false)
+    if (!saved) {
+      showToast("Couldn't save your agent — try again", { type: 'error' })
+      return
     }
 
-    const { data } = await supabase
-      .from('crew_ai_agents')
-      .upsert(payload, { onConflict: 'user_id,crew_id' })
-      .select()
-      .single()
-
-    setAgent(data)
-    setSavingAgent(false)
+    setAgent(saved)
+    setAgentKey('')
     setAgentSaved(true)
     setTimeout(() => { setAgentSaved(false); setShowAgentForm(false) }, 1500)
   }

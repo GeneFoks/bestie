@@ -7,7 +7,7 @@ import {
   GROUP_URL_ENV_INVALID, GROUP_URL_IS_BOT_FALLBACK, JOIN_LINK_NAME,
   TOWER_ALLOWED_UPDATES, TOWER_COMMANDS, TOWER_GROUP_COMMANDS, TOWER_MENU_BUTTON,
   MINIAPP_URL, MINIAPP_URL_ENV_INVALID, APP_PATH, appLink, miniappSchemaReady, getSetting, pinAppMessage,
-  remindPendingJoins, postPendingNotice, moneyStats,
+  remindPendingJoins, postPendingNotice, moneyStats, joinFreshSince,
 } from '@/lib/tower'
 import { adminCommunity, adminReviews, setReviewHidden } from '@/lib/tower-teams'
 import { adsFilterEnabled, setAdsFilter, adsRemovedLog } from '@/lib/tower-ads'
@@ -237,7 +237,8 @@ export async function GET(req: NextRequest) {
         .select('telegram_username, telegram_user_id, plan, status, paid_until, removed_at, promoted_at, approved_at, was_member_before, cancel_at_period_end, livemode, updated_at')
         .order('updated_at', { ascending: false })
         .limit(50),
-      db.from('tg_join_requests').select('telegram_user_id', { count: 'exact', head: true }).eq('status', 'pending'),
+      db.from('tg_join_requests').select('telegram_user_id', { count: 'exact', head: true })
+        .eq('status', 'pending').gte('requested_at', joinFreshSince()),
       db.from('tg_bot_users').select('telegram_user_id', { count: 'exact', head: true }),
     ])
     const counts = {}

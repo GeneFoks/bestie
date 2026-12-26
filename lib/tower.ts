@@ -1385,15 +1385,21 @@ export async function postPendingNotice() {
 
 // ── Money (/admin/tower «Деньги и воронка») ──────────────────────────────────
 // Live subscriptions only (test mode rows are left out).
-// → { mrr, active:{ basic, admin }, payingNow, everPaid, cancelled, joins:{ total, paid, pending },
-//     sourceReady, bySource:[{ source, total, paid, pending }] }
+// A join request without a payment stays 'pending' in our table for good:
+// Telegram does not tell the bot when it is declined or withdrawn. So `pending`
+// here = the last JOIN_FRESH_DAYS days, older unpaid ones are `stale`.
+// → { mrr, active:{ basic, admin }, payingNow, everPaid, cancelled,
+//     joins:{ total, paid, pending, stale, freshDays },
+//     sourceReady, bySource:[{ source, total, paid, pending, stale }] }
+export const JOIN_FRESH_DAYS = 7
+export const joinFreshSince = () => new Date(Date.now() - JOIN_FRESH_DAYS * 86400000).toISOString()
 export async function moneyStats() {
   const db = getDb()
   const [{ data: subs, error: sErr }, { data: joinsRaw, error: jErr }] = await Promise.all([
     db.from('tg_subscriptions')
       .select('telegram_user_id, plan, status, paid_until, approved_at, was_member_before, livemode, stripe_subscription_id')
       .eq('livemode', true).limit(10000),
-    db.from('tg_join_requests').select('telegram_user_id, status, source').limit(10000),
+    db.from('tg_join_requests').select('telegram_user_id, status, requested_at, source').limit(10000),
   ])
   if (sErr) throw new Error('tg_subscriptions: ' + sErr.message)
   let joins = joinsRaw
@@ -1401,7 +1407,7 @@ export async function moneyStats() {
   if (jErr && isMissingSchema(jErr)) {
     // migration_tower_source.sql ещё не выполнен — считаем без меток
     sourceReady = false
-    const r = await db.from('tg_join_requests').select('telegram_user_id, status').limit(10000)
+    const r = await db.from('tg_join_requests').select('telegram_user_id, status, requested_at').limit(10000)
     if (r.error) throw new Error('tg_join_requests: ' + r.error.message)
     joins = r.data
   } else if (jErr) throw new Error('tg_join_requests: ' + jErr.message)
@@ -1414,15 +1420,17 @@ export async function moneyStats() {
     if (isActiveStatus(s.status)) active[s.plan === 'admin' ? 'admin' : 'basic'] += 1
     else if (s.status === 'canceled') cancelled += 1
   }
-  const j = { total: 0, paid: 0, pending: 0 }
+  const j = { total: 0, paid: 0, pending: 0, stale: 0, freshDays: JOIN_FRESH_DAYS }
   const by = {}
+  const freshSince = Date.parse(joinFreshSince())
   for (const r of joins || []) {
     j.total += 1
     const src = sourceReady ? (r.source || 'unknown') : 'unknown'
-    const b = by[src] || (by[src] = { source: src, total: 0, paid: 0, pending: 0 })
+    const b = by[src] || (by[src] = { source: src, total: 0, paid: 0, pending: 0, stale: 0 })
     b.total += 1
     if (r.status === 'approved') { j.paid += 1; b.paid += 1 }
-    else if (r.status === 'pending') { j.pending += 1; b.pending += 1 }
+    else if (r.status === 'pending' && Date.parse(r.requested_at) >= freshSince) { j.pending += 1; b.pending += 1 }
+    else if (r.status === 'pending') { j.stale += 1; b.stale += 1 }
   }
   return {
     mrr: active.basic * PLANS.basic.priceUsd + active.admin * PLANS.admin.priceUsd,
