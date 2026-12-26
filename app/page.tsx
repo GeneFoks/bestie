@@ -614,6 +614,9 @@ export default function HomePage() {
           </div>
           <p style={{ fontSize: '12px', color: '#4A4268' }}>© 2026 Bestie. {CITY_FOCUS ? LAUNCH_CITY.full : 'Worldwide'}. 18+</p>
         </div>
+        <p style={{ maxWidth: '980px', margin: '16px auto 0', fontSize: '12px', color: '#4A4268', textAlign: 'center' }}>
+          Created by <a href="https://gennadiifokin.com" target="_blank" rel="noopener" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Gennadii Fokin</a> — coach &amp; mental engineer, founder of Bestie
+        </p>
       </footer>
     </div>
   )
