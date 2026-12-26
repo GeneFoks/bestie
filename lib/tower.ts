@@ -1289,6 +1289,13 @@ export const PLANS_TEXT =
   `• <b>Basic — $${PLANS.basic.priceUsd}/мес</b> — группа и приложение: свои объявления на доске «Работа» (вакансии и «ищу работу»), рейтинг, отзывы коллегам, команды\n` +
   `• <b>Admin — $${PLANS.admin.priceUsd}/мес</b> — всё из Basic + вакансия публикуется и в группе и 7 дней первая на доске; можно публиковать вакансии и рекламу прямо в чате (без Admin бот их удаляет) и значок «${ADMIN_TITLE}»`
 
+// Owner's own words (2026-12-22): why the group is paid. The event line drops off after the event.
+const WHY_EVENT = () => Date.now() < Date.parse('2027-05-06T06:00:00Z') ? ', первый уже 5 мая 2027' : ''
+export const whyPaidText = () =>
+  `<b>Почему платно?</b>\n` +
+  `Мы создаём комьюнити для русскоговорящих в этой индустрии и вообще в строительной. Деньги от подписки идут на это. ` +
+  `На земле АГОРА ТЕХАС будем делать ивенты для ребят${WHY_EVENT()}. Это долгосрочный проект.`
+
 // ── «Напомнить заявкам» (/admin/tower) ──────────────────────────────────────
 // People whose join request is still pending (they never paid). Telegram lets
 // the bot write to them only within 5 minutes of the request — after that, only
@@ -1331,7 +1338,7 @@ export async function remindPendingJoins() {
     const hello = r.first_name ? `👋 ${esc(r.first_name)}, привет!` : '👋 Привет!'
     const d = await dm(r.telegram_user_id,
       `${hello}\n\nТвоя заявка в группу <b>«${GROUP_NAME}»</b> ещё ждёт. Вступление у нас сейчас по подписке, от $${PLANS.basic.priceUsd} в месяц.\n\n` +
-      `${ABOUT_TEXT}\n\n${PLANS_TEXT}\n\nЧтобы вступить, нажми кнопку ниже и выбери тариф. После оплаты заявка одобрится сама.`,
+      `${ABOUT_TEXT}\n\n${PLANS_TEXT}\n\n${whyPaidText()}\n\nЧтобы вступить, нажми кнопку ниже и выбери тариф. После оплаты заявка одобрится сама.`,
       [
         [{ text: '💳 Выбрать тариф и оплатить', url: payUrl(link) }],
         [{ text: '🗼 Посмотреть приложение', web_app: { url: appUrl('home') } }],
